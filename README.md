@@ -13,3 +13,8 @@ Defaults: `%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite` and `%Dropbox
 - Not included: priority/rule-weight editing (shown read-only), rename, drop, creating targets (still `scheduledb-update-targets`), accepted counts (still `scheduledb-update-accepted`).
 
 Screenshots: `docs/`. Tests: `py -m unittest test_store`.
+
+## Short subs (HDR)
+The scheduler allows one plan per target + exposure template (unique index `exposureplan_uk1`), so a second exposure length of the same filter needs its own template. **Add short-sub column...** copies a filter's template (gain, offset, moon avoidance...) as e.g. `L HDR` with its own default exposure (5 s) and shows it as a new column next to its base filter. It joins the same filter group/project as the base filter. Cell syntax: `30` = 30 subs, `30@3` = 30 subs at 3 s for that target only, `30@` = back to the template default.
+
+**Required change to `scheduledb-update-accepted.py`:** it matches accepted data by `exposuretemplate.name`; for `L HDR` that finds no filter and would reset the plan's accepted count to 0. Apply `update-accepted-hdr.patch` (one line: use `et.filtername`).

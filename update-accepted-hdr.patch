@@ -1,0 +1,11 @@
+--- patch/scheduledb-update-accepted.py.orig	2026-12-07 13:06:57.091337600 -0500
++++ patch/scheduledb-update-accepted.py	2026-12-07 13:06:57.280867300 -0500
+@@ -35,7 +35,7 @@
+        update accepted in scheduler DB
+     '''
+ 
+-    c_ts.execute("""select ep.id, ep.profileid, t.name as targetname, et.name, ep.accepted, ep.desired,
++    c_ts.execute("""select ep.id, ep.profileid, t.name as targetname, et.filtername, ep.accepted, ep.desired,
+                     et.defaultexposure, ep.exposure, p.state, p.id, p.name
+                     from exposuretemplate et, exposureplan ep, target t, project p
+                     where ep.profileid=et.profileid

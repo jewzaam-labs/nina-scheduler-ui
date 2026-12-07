@@ -33,16 +33,19 @@ class Store:
 
     def filters(self, profile_id):
         """Filter names in display order (config filter_order, else template order)."""
-        names = [r[0] for r in self.conn.execute(
-            "select name from exposuretemplate where profileid=? order by id", (profile_id,))]
+        tpls = self.conn.execute("select name, filtername from exposuretemplate where profileid=? order by id", (profile_id,)).fetchall()
         order = self.config.get(profile_id, {}).get("filter_order", "").split(",")
-        return sorted(names, key=lambda n: order.index(n) if n in order else len(order))
+        # variants of a filter (e.g. "L HDR") sit right after their base filter
+        key = lambda t: (order.index(t[1]) if t[1] in order else len(order), t[0] != t[1])
+        return [t[0] for t in sorted(tpls, key=key)]
 
     def exposures(self, profile_id):
         return {r[0]: r[1] for r in self.conn.execute(
             "select name, defaultexposure from exposuretemplate where profileid=?", (profile_id,))}
 
-    def _group_of(self, profile_id, filter_name):
+    def _group_of(self, profile_id, template_name):
+        r = self.conn.execute("select filtername from exposuretemplate where profileid=? and name=?", (profile_id, template_name)).fetchone()
+        filter_name = r[0] if r else template_name  # variants like "L HDR" follow their base filter's group
         for g in self.config.get(profile_id, {}).get("filter_groups", []):
             if filter_name in g["filters"]:
                 return g["name"]
@@ -50,15 +53,15 @@ class Store:
         r = self.conn.execute("""select p.name from exposureplan ep
             join exposuretemplate et on et.id=ep.exposureTemplateId
             join target t on t.id=ep.targetid join project p on p.id=t.projectid
-            where p.profileid=? and et.name=? limit 1""", (profile_id, filter_name)).fetchone()
+            where p.profileid=? and et.filtername=? limit 1""", (profile_id, filter_name)).fetchone()
         return r[0].rsplit("+", 1)[-1] if r else None
 
     def rows(self, profile_id, states=DEFAULT_STATES, show_hidden=False):
-        """One row per target name: dict(name, hidden, priority, cells={filter: (desired, accepted, exposure_s) or None})."""
+        """One row per target name: dict(name, hidden, priority, cells={template: (desired, accepted, effective_exposure_s, plan_exposure)}); plan_exposure is -1 when the plan uses the template default."""
         q = f"""select p.name pname, p.priority, p.state, t.id tid, t.name tname, t.active,
-                   et.name fname, ep.desired, ep.accepted, et.defaultexposure
+                   et.name fname, ep.desired, ep.accepted, et.defaultexposure, ep.exposure
                 from project p join target t on t.projectid=p.id
-                left join exposureplan ep on ep.targetid=t.id and ep.exposure<0
+                left join exposureplan ep on ep.targetid=t.id
                 left join exposuretemplate et on et.id=ep.exposureTemplateId
                 where p.profileid=? and p.state in ({",".join("?" * len(states))})
                 order by t.name collate nocase"""
@@ -69,7 +72,8 @@ class Store:
                 row["hidden"] = False
             row["priority"] = max(row["priority"], r["priority"])
             if r["fname"]:
-                row["cells"][r["fname"]] = (r["desired"] or 0, r["accepted"] or 0, r["defaultexposure"])
+                ovr = r["exposure"] if r["exposure"] and r["exposure"] > 0 else -1
+                row["cells"][r["fname"]] = (r["desired"] or 0, r["accepted"] or 0, ovr if ovr > 0 else r["defaultexposure"], ovr)
         rows = [r for r in out.values() if show_hidden or not r["hidden"]]
         return rows
 
@@ -106,23 +110,23 @@ class Store:
                     c.execute(f"update target set active=? where id in ({','.join('?' * len(targets))})",
                               (0 if ch["hidden"] else 1, *[t[0] for t in targets]))
                     log.append(f"{name}: {'hidden' if ch['hidden'] else 'shown'}")
-                for fname, count in ch.get("counts", {}).items():
+                for fname, val in ch.get("counts", {}).items():
+                    count, exp = val if isinstance(val, (tuple, list)) else (val, None)  # exp None = keep, -1 = template default
                     count = int(count)
-                    if count < 0:
-                        raise ValueError(f"{name}/{fname}: negative count")
+                    if count < 0 or (exp is not None and exp != -1 and exp <= 0):
+                        raise ValueError(f"{name}/{fname}: bad count or exposure")
                     tid, tpl_id = self.plan_target(profile_id, name, fname)
-                    ep = c.execute("select id, desired from exposureplan where targetid=? and exposureTemplateId=? and exposure<0",
-                                   (tid, tpl_id)).fetchall()
-                    if len(ep) > 1:
-                        raise ValueError(f"{name}/{fname}: {len(ep)} default-exposure plans, expected 0 or 1")
+                    ep = c.execute("select id, desired, exposure from exposureplan where targetid=? and exposureTemplateId=?",
+                                   (tid, tpl_id)).fetchall()  # unique index: 0 or 1 plan per target+template
                     if ep:
-                        if ep[0][1] != count:
-                            c.execute("update exposureplan set desired=? where id=?", (count, ep[0][0]))
-                            log.append(f"{name}/{fname}: {ep[0][1]} -> {count}")
+                        new_exp = ep[0][2] if exp is None else exp
+                        if ep[0][1] != count or ep[0][2] != new_exp:
+                            c.execute("update exposureplan set desired=?, exposure=? where id=?", (count, new_exp, ep[0][0]))
+                            log.append(f"{name}/{fname}: {ep[0][1]} -> {count}" + (f" @{new_exp:g}s" if new_exp > 0 else ""))
                     elif count > 0:
                         c.execute("""insert into exposureplan (profileid, exposure, desired, acquired, accepted, targetid, exposureTemplateId, enabled, guid)
-                                     values (?, -1, ?, 0, 0, ?, ?, 1, ?)""", (profile_id, count, tid, tpl_id, str(uuid.uuid4())))
-                        log.append(f"{name}/{fname}: new plan {count}")
+                                     values (?, ?, ?, 0, 0, ?, ?, 1, ?)""", (profile_id, -1 if exp is None else exp, count, tid, tpl_id, str(uuid.uuid4())))
+                        log.append(f"{name}/{fname}: new plan {count}" + (f" @{exp:g}s" if exp and exp > 0 else ""))
             if c.total_changes > start:  # same change counter your scripts keep
                 c.execute("""create table if not exists db_changes (id integer primary key, change_count integer default 0)""")
                 c.execute("""insert into db_changes (id, change_count) values (1, 1)
@@ -132,6 +136,44 @@ class Store:
             c.rollback()
             raise
         return log
+
+    def add_template(self, profile_id, base, name, seconds):
+        """New exposure template (e.g. 'L HDR') = copy of template `base` with its own default exposure.
+        The scheduler allows one plan per target+template, so a second exposure length of the same filter needs its own template."""
+        seconds = float(seconds)
+        name = name.strip()
+        if seconds <= 0 or not name:
+            raise ValueError("name and a positive exposure are required")
+        c = self.conn
+        src = c.execute("select * from exposuretemplate where profileid=? and name=?", (profile_id, base)).fetchone()
+        if src is None:
+            raise ValueError(f"base template '{base}' not found")
+        if c.execute("select 1 from exposuretemplate where profileid=? and name=?", (profile_id, name)).fetchone():
+            raise ValueError(f"template '{name}' already exists in this profile")
+        clash = c.execute("select name from exposuretemplate where profileid=? and filtername=? and defaultexposure=?",
+                          (profile_id, src["filtername"], seconds)).fetchone()
+        if clash:  # accepted frames are matched by filter+exposure, so equal lengths would be counted twice
+            raise ValueError(f"'{clash[0]}' already uses {seconds:g}s for filter {src['filtername']}; pick a different length")
+        cols = [k for k in src.keys() if k.lower() not in ("id",)]
+        vals = [src[k] for k in cols]
+        for k, v in (("name", name), ("defaultexposure", seconds), ("guid", str(uuid.uuid4()))):
+            vals[[x.lower() for x in cols].index(k.lower())] = v
+        self.backup()
+        try:
+            c.execute(f"insert into exposuretemplate ({','.join(cols)}) values ({','.join('?' * len(cols))})", vals)
+            c.execute("""create table if not exists db_changes (id integer primary key, change_count integer default 0)""")
+            c.execute("""insert into db_changes (id, change_count) values (1, 1)
+                         on conflict (id) do update set change_count = change_count + 1""")
+            c.commit()
+        except Exception:
+            c.rollback()
+            raise
+        return name
+
+    def base_templates(self, profile_id):
+        """Templates that can be copied: those named like their filter."""
+        return [r[0] for r in self.conn.execute(
+            "select name from exposuretemplate where profileid=? and name=filtername order by id", (profile_id,))]
 
     def backup(self):
         d = self.db_path.parent / "schedulerdb-ui-backups"

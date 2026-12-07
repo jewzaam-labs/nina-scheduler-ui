@@ -1,6 +1,7 @@
 """Scheduler target manager UI. Usage: py app.py [--db PATH] [--config PATH] [--force]"""
 import argparse
 import os
+import re
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
@@ -30,6 +31,7 @@ class App(tk.Tk):
         self.search = tk.StringVar(); self.search.trace_add("write", lambda *a: self.refresh())
         ttk.Entry(bar, textvariable=self.search, width=24).pack(side="left"); ttk.Label(bar, text="filter").pack(side="left", padx=4)
         ttk.Button(bar, text="Save", command=self.save).pack(side="right")
+        ttk.Button(bar, text="Add short-sub column\u2026", command=self.add_hdr).pack(side="right", padx=12)
         ttk.Button(bar, text="Discard", command=self.discard).pack(side="right", padx=4)
         self.status = ttk.Label(self, anchor="w"); self.status.pack(side="bottom", fill="x", padx=6)
 
@@ -41,7 +43,7 @@ class App(tk.Tk):
         self.tree.bind("<Double-1>", self.on_double)
         self.tree.bind("<space>", lambda e: self.toggle_hidden())
         self.tree.bind("<Button-1>", self.on_click, add="+")
-        self.set_status("double-click a count to edit; click the Hidden box or press space to hide/show; Save writes to the DB")
+        self.set_status("double-click a count to edit (30 = 30 subs, 30@5 = 30 subs at 5 s); click the Hidden column or press space to hide/show; Save writes to the DB")
 
     def set_status(self, msg): self.status.config(text=msg)
 
@@ -64,7 +66,7 @@ class App(tk.Tk):
             label = {"hidden": "Hidden", "name": "Target", "prio": "Prio", "hours": "Hours"}.get(c) or f"{c} {self.exp.get(c, 0):g}s"
             if c == self.sort_key: label += " ▼" if self.sort_rev else " ▲"
             self.tree.heading(c, text=label, command=lambda c=c: self.sort_by(c))
-            self.tree.column(c, width=300 if c == "name" else 60 if c in ("hidden", "prio") else 66, anchor="w" if c == "name" else "center")
+            self.tree.column(c, width=300 if c == "name" else 60 if c in ("hidden", "prio") else 82, anchor="w" if c == "name" else "center")
         self.tree.delete(*self.tree.get_children())
         q = self.search.get().lower()
         for r in sorted(self.rows, key=self.sort_value, reverse=self.sort_rev):
@@ -74,15 +76,23 @@ class App(tk.Tk):
             if self.plans_only.get() and not (r["cells"] or ch.get("counts")): continue
             cells, hours = [], 0.0
             for f in self.filters:
-                d, a, e = r["cells"].get(f, (0, 0, None))
-                d = ch.get("counts", {}).get(f, d)
+                d, a, e, ovr = self.cell(r, f)
                 hours += d * (e or 0) / 3600
-                cells.append(f"{d}/{a}" if (f in r["cells"] or d) else "–")
+                cells.append((f"{d}/{a}" + (f" @{ovr:g}s" if ovr > 0 else "")) if (f in r["cells"] or d) else "\u2013")
             tags = (("edited",) if ch else ()) + (("hidden",) if hidden else ()) + (("odd",) if not ch and len(self.tree.get_children()) % 2 else ())
             self.tree.insert("", "end", iid=r["name"], tags=tags,
                              values=["hidden" if hidden else "", r["name"], r["priority"], *cells, f"{hours:.1f}"])
         nh = sum(1 for r in self.rows if self.pending.get(r["name"], {}).get("hidden", r["hidden"]))
         self.set_status(f"{len(self.tree.get_children())} shown, {nh} hidden, {len(self.pending)} edited")
+
+    def cell(self, r, f):
+        """(count, accepted, effective exposure s, plan exposure override or -1), pending edits applied."""
+        d, a, e, ovr = r["cells"].get(f, (0, 0, self.exp.get(f), -1))
+        p = self.pending.get(r["name"], {}).get("counts", {}).get(f)
+        if p:
+            d, ovr = p
+            e = ovr if ovr > 0 else self.exp.get(f)
+        return d, a, e, ovr
 
     def sort_value(self, r):
         k = self.sort_key
@@ -90,9 +100,8 @@ class App(tk.Tk):
         if k == "name": return r["name"].lower()
         if k == "prio": return r["priority"]
         if k == "hidden": return ch.get("hidden", r["hidden"])
-        counts = {f: ch.get("counts", {}).get(f, r["cells"].get(f, (0,))[0]) for f in self.filters}
-        if k == "hours": return sum(counts[f] * (self.exp.get(f) or 0) for f in self.filters)
-        return counts[k]
+        if k == "hours": return sum(self.cell(r, f)[0] * (self.cell(r, f)[2] or 0) for f in self.filters)
+        return self.cell(r, k)[0]
 
     def sort_by(self, c):
         self.sort_rev = (not self.sort_rev) if c == self.sort_key else c != "name"
@@ -120,7 +129,7 @@ class App(tk.Tk):
             if value == original: ch.pop(key)
         else:
             ch.setdefault("counts", {})[filt] = value
-            if value == original: ch["counts"].pop(filt)
+            if tuple(value) == tuple(original): ch["counts"].pop(filt)
             if not ch["counts"]: ch.pop("counts")
         if not ch: self.pending.pop(name)
 
@@ -132,12 +141,12 @@ class App(tk.Tk):
     def edit_cell(self, iid, idx):
         """In-place editor; Enter commits and moves down to the next row, Esc cancels."""
         f = self.filters[idx]
-        d = self.row(iid)["cells"].get(f, (0, 0, None))[0]
-        cur = self.pending.get(iid, {}).get("counts", {}).get(f, d)
+        d, _, _, ovr = self.cell(self.row(iid), f)
+        cur = f"{d}@{ovr:g}" if ovr > 0 else str(d)
         self.tree.see(iid)
         x, y, w, h = self.tree.bbox(iid, f"#{idx + 4}")
         e = ttk.Entry(self.tree, justify="center")
-        e.insert(0, str(cur)); e.select_range(0, "end"); e.place(x=x, y=y, width=w, height=h); e.focus_set()
+        e.insert(0, cur); e.select_range(0, "end"); e.place(x=x, y=y, width=w, height=h); e.focus_set()
 
         def done(commit, move=False):
             text = e.get().strip()
@@ -155,11 +164,42 @@ class App(tk.Tk):
         e.bind("<FocusOut>", lambda ev: done(True) if e.winfo_exists() else None)
 
     def set_count(self, name, filt, text):
-        if not text.isdigit(): raise ValueError(f"'{text}' is not a whole number >= 0")
+        """'30' = 30 subs (keeps any per-target exposure), '30@5' = 30 subs at 5 s, '30@' = back to the template default."""
+        m = re.fullmatch(r"(\d+)\s*(?:@\s*(\d*\.?\d*)\s*s?)?", text.strip())
+        if not m: raise ValueError(f"'{text}': use 30 or 30@5 (subs, optionally at 5 seconds)")
         self.store.plan_target(self.profile_id, name, filt)  # fail now, not at Save
-        original = self.row(name)["cells"].get(filt, (0, 0, None))[0]
-        self._set(name, None, int(text), original, filt=filt)
+        r = self.row(name)
+        _, _, _, cur_ovr = self.cell(r, filt)
+        ovr = cur_ovr if m.group(2) is None else (float(m.group(2)) if m.group(2) not in ("", ".") and float(m.group(2)) > 0 else -1)
+        o = r["cells"].get(filt, (0, 0, None, -1))
+        self._set(name, None, (int(m.group(1)), ovr), (o[0], o[3]), filt=filt)
         self.refresh()
+
+    def add_hdr(self):
+        """Dialog: create a second exposure template for a filter (e.g. 'L HDR', 5 s) so targets can get short subs."""
+        if self.profile_id is None: return
+        bases = self.store.base_templates(self.profile_id)
+        dlg = tk.Toplevel(self); dlg.title("Add short-sub column"); dlg.transient(self); dlg.resizable(False, False)
+        base, name, secs = tk.StringVar(value=bases[0] if bases else ""), tk.StringVar(), tk.StringVar(value="5")
+        def sync(*_): name.set(f"{base.get()} HDR")
+        sync()
+        pad = {"padx": 8, "pady": 4}
+        ttk.Label(dlg, text="Copy settings from filter").grid(row=0, column=0, sticky="w", **pad)
+        cb = ttk.Combobox(dlg, textvariable=base, values=bases, state="readonly", width=14); cb.grid(row=0, column=1, **pad); cb.bind("<<ComboboxSelected>>", sync)
+        ttk.Label(dlg, text="Column name").grid(row=1, column=0, sticky="w", **pad); ttk.Entry(dlg, textvariable=name, width=16).grid(row=1, column=1, **pad)
+        ttk.Label(dlg, text="Default exposure (s)").grid(row=2, column=0, sticky="w", **pad); ttk.Entry(dlg, textvariable=secs, width=16).grid(row=2, column=1, **pad)
+        ttk.Label(dlg, text="Same filter, shorter subs. Each target can still override\nthe length per cell (e.g. 30@3). Gain, offset, moon avoidance\netc. are copied from the base filter.", foreground="#555").grid(row=3, column=0, columnspan=2, **pad)
+        def ok():
+            try:
+                self.store.add_template(self.profile_id, base.get(), name.get(), float(secs.get()))
+            except (ValueError, OSError) as e:
+                messagebox.showerror("Cannot add column", str(e), parent=dlg); return
+            dlg.destroy()
+            self.filters = self.store.filters(self.profile_id); self.exp = self.store.exposures(self.profile_id)
+            self.refresh(reload=True); self.set_status(f"added column '{name.get()}'")
+        bf = ttk.Frame(dlg); bf.grid(row=4, column=0, columnspan=2, pady=8)
+        ttk.Button(bf, text="Add", command=ok).pack(side="left", padx=6); ttk.Button(bf, text="Cancel", command=dlg.destroy).pack(side="left")
+        self.dlg = dlg; dlg.grab_set()
 
     def discard(self): self.pending = {}; self.refresh()
 
