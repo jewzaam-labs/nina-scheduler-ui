@@ -1,4 +1,4 @@
-"""Scheduler target manager UI. Usage: py app.py [--db PATH] [--config PATH] [--allow-nina] [--force]"""
+"""Scheduler target manager UI. Usage: py app.py [--db PATH] [--config PATH] [--force]"""
 import argparse
 import os
 import tkinter as tk
@@ -11,11 +11,11 @@ DEFAULT_CONFIG = os.path.expandvars(r"%Dropbox%\Family Room\Astrophotography\Dat
 
 
 class App(tk.Tk):
-    def __init__(self, store, allow_nina):
+    def __init__(self, store):
         super().__init__()
         self.title("Scheduler targets")
         self.geometry("1200x650")
-        self.store, self.allow_nina = store, allow_nina
+        self.store = store
         self.pending = {}   # name -> {"hidden": bool, "counts": {filter: int}}
         self.rows, self.filters, self.profile_id = [], [], None
         self.exp, self.sort_key, self.sort_rev = {}, "name", False
@@ -165,8 +165,6 @@ class App(tk.Tk):
 
     def save(self):
         if not self.pending: return
-        if not self.allow_nina and st.nina_running():
-            messagebox.showerror("NINA is running", "Close NINA before saving (it holds the scheduler DB)."); return
         try:
             log = self.store.apply(self.profile_id, self.pending)
         except Exception as e:
@@ -179,10 +177,10 @@ class App(tk.Tk):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default=DEFAULT_DB); ap.add_argument("--config", default=DEFAULT_CONFIG)
-    ap.add_argument("--allow-nina", action="store_true"); ap.add_argument("--force", action="store_true")
+    ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
     try:
         store = st.Store(a.db, a.config, a.force)
     except (OSError, RuntimeError) as e:
         tk.Tk().withdraw(); messagebox.showerror("Cannot open scheduler DB", str(e)); raise SystemExit(1)
-    App(store, a.allow_nina).mainloop()
+    App(store).mainloop()

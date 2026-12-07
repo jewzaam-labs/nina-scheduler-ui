@@ -2,7 +2,6 @@
 import json
 import shutil
 import sqlite3
-import subprocess
 import time
 import uuid
 from pathlib import Path
@@ -142,12 +141,3 @@ class Store:
         for old in sorted(d.glob("*.sqlite"))[:-20]:  # keep the last 20
             old.unlink()
         return dest
-
-
-def nina_running():
-    """True if NINA.exe is running (it holds the DB open and caches targets)."""
-    try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq NINA.exe", "/NH"], capture_output=True, text=True, timeout=10).stdout
-        return "NINA.exe" in out
-    except Exception:
-        return False
