@@ -46,6 +46,10 @@ class T(unittest.TestCase):
         self.s.apply("P", {"M1": {"counts": {"S": 30, "R": 0}}})
         self.assertEqual(self.q("select targetid, desired, exposure from exposureplan where Id>1"), [(2, 30, -1.0)])
         self.assertEqual(self.q("select change_count from db_changes"), [(1,)])
+    def test_closed_group_project_refused(self):
+        self.s.conn.execute("update project set state=3 where name='M1+SHO'")
+        self.s.config = {"P": {"filter_groups": [{"name": "SHO", "filters": ["S"]}]}}
+        with self.assertRaises(ValueError): self.s.plan_target("P", "M1", "S")
     def test_negative_rolls_back(self):
         with self.assertRaises(ValueError):
             self.s.apply("P", {"M1": {"hidden": True, "counts": {"L": -1}}})

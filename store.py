@@ -14,6 +14,8 @@ DEFAULT_STATES = (0, 1)     # draft, active; 2/3 are your processing stages
 class Store:
     def __init__(self, db_path, config_path=None, force=False):
         self.db_path = Path(db_path)
+        if not self.db_path.is_file():  # sqlite would silently create an empty DB
+            raise FileNotFoundError(f"scheduler DB not found: {self.db_path}")
         self.conn = sqlite3.connect(self.db_path)
         self.conn.row_factory = sqlite3.Row
         v = self.conn.execute("pragma user_version").fetchone()[0]
@@ -36,6 +38,10 @@ class Store:
             "select name from exposuretemplate where profileid=? order by id", (profile_id,))]
         order = self.config.get(profile_id, {}).get("filter_order", "").split(",")
         return sorted(names, key=lambda n: order.index(n) if n in order else len(order))
+
+    def exposures(self, profile_id):
+        return {r[0]: r[1] for r in self.conn.execute(
+            "select name, defaultexposure from exposuretemplate where profileid=?", (profile_id,))}
 
     def _group_of(self, profile_id, filter_name):
         for g in self.config.get(profile_id, {}).get("filter_groups", []):
@@ -68,6 +74,19 @@ class Store:
         rows = [r for r in out.values() if show_hidden or not r["hidden"]]
         return rows
 
+    def plan_target(self, profile_id, name, filter_name):
+        """(target_id, template_id) holding the plan for this filter; ValueError if the filter has no home."""
+        group = self._group_of(profile_id, filter_name)
+        tid = next((r[0] for r in self.conn.execute(
+            "select t.id, p.name from target t join project p on p.id=t.projectid where p.profileid=? and t.name=? and p.state in (0, 1)",
+            (profile_id, name)) if group and r[1].endswith("+" + group)), None)
+        tpl = self.conn.execute("select id from exposuretemplate where profileid=? and name=?", (profile_id, filter_name)).fetchall()
+        if group is None:
+            raise ValueError(f"filter {filter_name} is not in any filter group (add it to filter_groups in the config)")
+        if tid is None or len(tpl) != 1:
+            raise ValueError(f"{name} has no active '{group}' project for filter {filter_name} (or template missing/ambiguous)")
+        return tid, tpl[0][0]
+
     # ---- writing -------------------------------------------------------
     def apply(self, profile_id, changes):
         """changes: {target_name: {"hidden": bool?, "counts": {filter: int}}}. One transaction, backup first.
@@ -92,13 +111,9 @@ class Store:
                     count = int(count)
                     if count < 0:
                         raise ValueError(f"{name}/{fname}: negative count")
-                    group = self._group_of(profile_id, fname)
-                    tid = next((t[0] for t in targets if group and t[1].endswith("+" + group)), None)
-                    tpl = c.execute("select id from exposuretemplate where profileid=? and name=?", (profile_id, fname)).fetchall()
-                    if tid is None or len(tpl) != 1:
-                        raise ValueError(f"{name}/{fname}: no project for filter group '{group}' or template missing/ambiguous")
+                    tid, tpl_id = self.plan_target(profile_id, name, fname)
                     ep = c.execute("select id, desired from exposureplan where targetid=? and exposureTemplateId=? and exposure<0",
-                                   (tid, tpl[0][0])).fetchall()
+                                   (tid, tpl_id)).fetchall()
                     if len(ep) > 1:
                         raise ValueError(f"{name}/{fname}: {len(ep)} default-exposure plans, expected 0 or 1")
                     if ep:
@@ -107,7 +122,7 @@ class Store:
                             log.append(f"{name}/{fname}: {ep[0][1]} -> {count}")
                     elif count > 0:
                         c.execute("""insert into exposureplan (profileid, exposure, desired, acquired, accepted, targetid, exposureTemplateId, enabled, guid)
-                                     values (?, -1, ?, 0, 0, ?, ?, 1, ?)""", (profile_id, count, tid, tpl[0][0], str(uuid.uuid4())))
+                                     values (?, -1, ?, 0, 0, ?, ?, 1, ?)""", (profile_id, count, tid, tpl_id, str(uuid.uuid4())))
                         log.append(f"{name}/{fname}: new plan {count}")
             if c.total_changes > start:  # same change counter your scripts keep
                 c.execute("""create table if not exists db_changes (id integer primary key, change_count integer default 0)""")
