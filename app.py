@@ -8,9 +8,9 @@ import store as st
 
 DEFAULT_DB = os.path.expandvars(r"%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite")
 DEFAULT_CONFIG = os.path.expandvars(r"%Dropbox%\Family Room\Astrophotography\Data\database-config.json")
-COLS = {"hidden": ("Hidden", 60), "name": ("Target", 300), "prio": ("Prio", 55), "want": ("Subs wanted", 90), "acc": ("Accepted", 80),
-        "done": ("Done", 65), "hours": ("Hours wanted", 95), "left": ("Hours left", 85)}
-HELP = ("Select a target; set how many subs you want per filter in the panel below (double-click, or Enter to start). "
+COLS = {"hidden": ("Hidden", 60), "name": ("Target", 340), "prio": ("Prio", 55), "done": ("Progress", 85),
+        "hours": ("Hours desired", 105), "left": ("Hours remaining", 120)}
+HELP = ("Select a target; set the desired images per filter in the panel below (double-click Desired, or press Enter to start). "
         "Hide: click the Hidden column or press space. Save writes to the DB.")
 
 
@@ -49,12 +49,16 @@ class App(tk.Tk):
         self.tree.bind("<Return>", lambda e: self.edit_first_filter())
 
         self.box = box = ttk.LabelFrame(pw, text="Selected target"); pw.add(box, weight=3)
-        self.detail = ttk.Treeview(box, show="headings", height=8, selectmode="browse",
-                                   columns=("tpl", "want", "exp", "acc", "left", "done", "hours"))
-        for c, t, w in (("tpl", "Filter", 160), ("want", "Subs wanted", 110), ("exp", "Exposure (s)", 100), ("acc", "Accepted", 100),
-                        ("left", "Still needed", 100), ("done", "Done", 80), ("hours", "Hours wanted", 110)):
-            self.detail.heading(c, text=t); self.detail.column(c, width=w, anchor="w" if c == "tpl" else "center")
-        self.detail.pack(fill="both", expand=True, padx=4, pady=4)
+        W = (("tpl", "Filter", 170), ("done", "Progress", 85), ("i_des", "Desired", 100), ("i_rem", "Remaining", 100),
+             ("h_des", "Desired", 100), ("h_rem", "Remaining", 100))
+        grp = tk.Frame(box, height=22); grp.pack(fill="x", padx=4, pady=(4, 0))
+        x = W[0][2] + W[1][2]
+        for text, n in (("Images", 2), ("Hours", 2)):  # Treeview has no grouped headers: labels sit over fixed-width columns
+            ttk.Label(grp, text=text, anchor="center", relief="groove").place(x=x, y=0, width=100 * n, height=22); x += 100 * n
+        self.detail = ttk.Treeview(box, show="headings", height=8, selectmode="browse", columns=[w[0] for w in W])
+        for c, t, w in W:
+            self.detail.heading(c, text=t); self.detail.column(c, width=w, stretch=False, anchor="w" if c == "tpl" else "center")
+        self.detail.pack(fill="both", expand=True, padx=4, pady=(0, 4))
         self.detail.bind("<Double-1>", self.on_detail_double)
         self.set_status(HELP)
 
@@ -120,7 +124,7 @@ class App(tk.Tk):
             t = self.totals(r)
             tags = (("edited",) if ch else ()) + (("hidden",) if hidden else ()) + (("odd",) if not ch and len(self.tree.get_children()) % 2 else ())
             self.tree.insert("", "end", iid=r["name"], tags=tags,
-                             values=["hidden" if hidden else "", r["name"], r["priority"], t["want"] or "", t["acc"] if r["cells"] else "",
+                             values=["hidden" if hidden else "", r["name"], r["priority"],
                                      t["done"], f"{t['hours']:.1f}" if t["want"] else "", f"{t['left']:.1f}" if t["want"] else ""])
         keep = [k for k in keep if self.tree.exists(k)]
         if keep: self.tree.selection_set(keep)
@@ -190,9 +194,10 @@ class App(tk.Tk):
                 try: self.store.plan_target(self.profile_id, r["name"], f)
                 except ValueError: continue
             has = f in r["cells"] or d
+            rem, e = max(d - a, 0), e or 0
             self.detail.insert("", "end", iid=f, values=(
-                f, d if has else "", f"{e:g}" if e else "", a if f in r["cells"] else "", max(d - a, 0) if has else "",
-                f"{100 * min(a, d) / d:.0f}%" if d else "", f"{d * (e or 0) / 3600:.1f}" if d else ""))
+                f"{f} ({e:g} s)", f"{100 * min(a, d) / d:.0f}%" if d else "", d if has else "", rem if has else "",
+                f"{d * e / 3600:.1f}" if has else "", f"{rem * e / 3600:.1f}" if has else ""))
 
     def edit_first_filter(self):
         kids = self.detail.get_children()
@@ -209,11 +214,11 @@ class App(tk.Tk):
             kids = list(self.detail.get_children())
             if f in kids and kids.index(f) + 1 < len(kids): self.edit_filter(kids[kids.index(f) + 1])
         cur = self.cell(self.row(name), f)[0]
-        self.entry_over(self.detail, f, "#2", str(cur) if (f in self.row(name)["cells"] or cur) else "", commit, nxt)
+        self.entry_over(self.detail, f, "#3", str(cur) if (f in self.row(name)["cells"] or cur) else "", commit, nxt)
 
     def on_detail_double(self, ev):
         iid = self.detail.identify_row(ev.y)
-        if iid and self.detail.identify_column(ev.x) == "#2": self.edit_filter(iid)
+        if iid and self.detail.identify_column(ev.x) == "#3": self.edit_filter(iid)
 
     # ---- save ------------------------------------------------------------
     def discard(self): self.pending = {}; self.refresh()
