@@ -3,7 +3,7 @@ import argparse
 import json
 import os
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 import nina_targets as nt
 import store as st
@@ -297,10 +297,12 @@ class App(tk.Tk):
         if self.pending:
             messagebox.showinfo("Sync from NINA", "Save or discard your changes first."); return
         prof = nt.discover(self.nina_dir).get(self.profile_id)
-        if prof is None:
-            messagebox.showinfo("Sync from NINA", f"No NINA profile with id {self.profile_id} in {self.nina_dir}"); return
-        if not prof["folder"] or not os.path.isdir(prof["folder"]):
-            messagebox.showinfo("Sync from NINA", f"The targets folder of NINA profile '{prof['name']}' does not exist: {prof['folder']}"); return
+        if prof is None or not prof["folder"] or not os.path.isdir(prof["folder"]):
+            why = "No NINA profile file for this profile was found" if prof is None else f"The targets folder does not exist: {prof['folder']}"
+            if not messagebox.askyesno("Sync from NINA", f"{why}. Pick the saved-targets folder yourself?"): return
+            folder = filedialog.askdirectory(title="NINA saved targets folder (the Targets folder)", mustexist=True)
+            if not folder: return
+            prof = {"name": os.path.basename(os.path.dirname(folder)) or "chosen folder", **nt.load_folder(folder)}
         plan = self.store.sync_plan(self.profile_id, prof["targets"])
         groups = [g["name"] for g in plan["groups"]]
 

@@ -37,6 +37,18 @@ def _local(tag):
     return tag.rsplit("}", 1)[-1]
 
 
+def load_folder(folder):
+    """Parse every saved-target JSON under a folder -> {"folder", "targets", "errors"}."""
+    out = {"folder": folder, "targets": [], "errors": []}
+    if folder and Path(folder).is_dir():
+        for j in sorted(Path(folder).rglob("*.json")):
+            try:
+                out["targets"].append(parse_target(j))
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                out["errors"].append(f"{j.name}: {e}")
+    return out
+
+
 def discover(profiles_dir):
     """{profile_id: {"name", "folder", "targets": [...], "errors": [...]}} for every *.profile in profiles_dir."""
     out = {}
@@ -48,12 +60,7 @@ def discover(profiles_dir):
             folder = next((c.text for c in top["SequenceSettings"] if _local(c.tag) == "SequencerTargetsFolder"), None)
         except (ET.ParseError, KeyError, OSError):
             continue  # not a usable profile file
-        entry = {"name": name, "folder": folder, "targets": [], "errors": []}
-        if folder and Path(folder).is_dir():
-            for j in sorted(Path(folder).rglob("*.json")):
-                try:
-                    entry["targets"].append(parse_target(j))
-                except (OSError, ValueError, KeyError, TypeError) as e:
-                    entry["errors"].append(f"{j.name}: {e}")
+        entry = {"name": name, **load_folder(folder)}
+        entry["folder"] = folder
         out[pid] = entry
     return out
