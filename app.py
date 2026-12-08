@@ -1,5 +1,6 @@
 """Scheduler target manager UI. Usage: py app.py [--db PATH] [--config PATH] [--force]"""
 import argparse
+import json
 import os
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -10,21 +11,27 @@ DEFAULT_DB = os.path.expandvars(r"%LocalAppData%\NINA\SchedulerPlugin\schedulerd
 DEFAULT_CONFIG = os.path.expandvars(r"%Dropbox%\Family Room\Astrophotography\Data\database-config.json")
 COLS = {"active": ("Active", 60), "name": ("Target", 340), "prio": ("Prio", 55), "done": ("Progress", 85),
         "hours": ("Hours desired", 105), "left": ("Hours remaining", 120)}
-HELP = "Tick Active to let the scheduler use a target. Select a target, then type the images you want in the white boxes below."
+HELP = "Space toggles Active for the selected target. Tab enters the Desired boxes (Tab / Shift-Tab to move, Enter or Esc back to the list)."
+DEFAULT_STATE = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "nina-scheduler-ui", "state.json")
 GREEN, GREY = "#1a7f37", "#8a8a8a"
 RIGHT = ("done", "hours", "left")  # numeric columns are right-justified so % signs and decimals line up
 CHECKED, UNCHECKED = "☑", "☐"
 
 
 class App(tk.Tk):
-    def __init__(self, store):
+    def __init__(self, store, state_path=DEFAULT_STATE):
         super().__init__()
         self.title("Scheduler targets")
-        self.geometry("1100x800")
-        self.store = store
+        self.store, self.state_path = store, state_path
+        try:
+            with open(state_path, encoding="utf-8") as f: saved = json.load(f)
+        except (OSError, ValueError): saved = {}
+        self.geometry(saved.get("geometry", "1100x800"))
         self.pending = {}   # target name -> {"hidden": bool (= inactive), "counts": {filter: count}}
         self.rows, self.filters, self.profile_id = [], [], None
-        self.exp, self.sort_key, self.sort_rev = {}, "name", False
+        self.exp = {}
+        self.sort_key = saved.get("sort_key") if saved.get("sort_key") in COLS else "name"
+        self.sort_rev = bool(saved.get("sort_rev", False))
         self.form_key, self.fw, self.busy = None, {}, False
 
         bar = ttk.Frame(self); bar.pack(fill="x", padx=6, pady=6)
@@ -32,9 +39,9 @@ class App(tk.Tk):
         self.profile.pack(side="left"); self.profile.bind("<<ComboboxSelected>>", lambda e: self.switch_profile())
         ttk.Button(bar, text="Reload", command=self.reload).pack(side="left", padx=(8, 0))
         self.bind("<F5>", lambda e: self.reload())
-        self.plans_only = tk.BooleanVar()
+        self.plans_only = tk.BooleanVar(value=saved.get("plans_only", False))
         ttk.Checkbutton(bar, text="with plans only", variable=self.plans_only, command=self.refresh).pack(side="left", padx=8)
-        self.show_inactive = tk.BooleanVar()
+        self.show_inactive = tk.BooleanVar(value=saved.get("show_inactive", False))
         ttk.Checkbutton(bar, text="show inactive", variable=self.show_inactive, command=self.refresh).pack(side="left", padx=8)
         self.search = tk.StringVar(); self.search.trace_add("write", lambda *a: self.refresh())
         ttk.Entry(bar, textvariable=self.search, width=24).pack(side="left"); ttk.Label(bar, text="filter").pack(side="left", padx=4)
@@ -50,14 +57,19 @@ class App(tk.Tk):
         self.tree.tag_configure("complete", foreground=GREEN)
         self.tree.tag_configure("inactive", foreground=GREY)
         self.tree.tag_configure("edited", background="#fff2b3")
-        self.tree.bind("<space>", lambda e: self.toggle_active())
+        self.tree.bind("<space>", lambda e: (self.toggle_active(), "break")[1])
         self.tree.bind("<Button-1>", self.on_click, add="+")
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_detail())
-        self.tree.bind("<Return>", lambda e: self.focus_form(0))
+        self.tree.bind("<Tab>", lambda e: (self.focus_form(0), "break")[1])   # Tab from the list enters the first Desired box
+        self.tree.bind("<ButtonRelease-1>", lambda e: self.tree.focus_set())   # clicking a target keeps the cursor in the list
+        self.protocol("WM_DELETE_WINDOW", self.close)
 
         self.box = ttk.LabelFrame(pw, text="Selected target"); pw.add(self.box, weight=3)
         self.form = tk.Frame(self.box); self.form.pack(fill="x", padx=8, pady=6, anchor="n")
         self.set_status(HELP); self.sync_buttons()
+        pid = next((l for i, l in store.profiles() if i == saved.get("profile")), None)
+        if pid: self.profile.set(pid); self.switch_profile()
+        self.saved_profile = saved.get("profile")
 
     def set_status(self, msg): self.status.config(text=msg)
 
@@ -132,7 +144,7 @@ class App(tk.Tk):
         for r in sorted(self.rows, key=self.sort_value, reverse=self.sort_rev):
             ch = self.pending.get(r["name"], {})
             inactive = ch.get("hidden", r["hidden"])
-            if (inactive and not self.show_inactive.get()) or q not in r["name"].lower(): continue
+            if (inactive and not self.show_inactive.get() and "hidden" not in ch) or q not in r["name"].lower(): continue  # a just-deactivated row stays until saved, so Space can undo it
             if self.plans_only.get() and not (r["cells"] or ch.get("counts")): continue
             t = self.totals(r)
             tags = (("edited",) if ch else ()) + (("inactive",) if inactive else ()) + (("complete",) if t["complete"] else ()) \
@@ -223,7 +235,10 @@ class App(tk.Tk):
             var.trace_add("write", lambda *a, fn=fn, var=var: self.on_type(fn, var))
             en.bind("<FocusIn>", lambda e, en=en: en.after(1, lambda: en.select_range(0, "end")))
             en.bind("<FocusOut>", lambda e, fn=fn: self.update_form(self.row(self.form_key[0]), reset=fn))
-            en.bind("<Return>", lambda e, i=i: self.focus_form(i + 1))
+            # Tab / Shift-Tab walk the Desired boxes; Enter and Escape return to the list (Escape never undoes anything)
+            en.bind("<Tab>", lambda e, i=i: self.focus_form(i + 1)); en.bind("<Shift-Tab>", lambda e, i=i: self.focus_form(i - 1))
+            en.bind("<ISO_Left_Tab>", lambda e, i=i: self.focus_form(i - 1))
+            en.bind("<Return>", lambda e: self.focus_form(-1)); en.bind("<Escape>", lambda e: self.focus_form(-1))
             self.fw[fn] = w
         tk.Label(f, text="Type in the white boxes to set the desired images.", fg=GREY).grid(
             row=len(fl) + 2, column=0, columnspan=7, sticky="w", pady=(8, 0))
@@ -254,9 +269,21 @@ class App(tk.Tk):
         self.refresh()
 
     def focus_form(self, i):
+        """Focus Desired box i (text selected); anything out of range returns the cursor to the target list."""
         spins = [w["spin"] for w in self.fw.values()]
-        if i < len(spins): spins[i].focus_set()
-        else: self.tree.focus_set()
+        (spins[i] if 0 <= i < len(spins) else self.tree).focus_set()
+        return "break"
+
+    def close(self):
+        if self.pending and not messagebox.askyesno("Unsaved changes", "Close and discard unsaved changes?"): return
+        try:
+            os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
+            with open(self.state_path, "w", encoding="utf-8") as f:
+                json.dump({"sort_key": self.sort_key, "sort_rev": self.sort_rev, "geometry": self.geometry(),
+                           "profile": self.profile_id or self.saved_profile, "plans_only": self.plans_only.get(),
+                           "show_inactive": self.show_inactive.get()}, f)
+        except OSError: pass  # state is a convenience; never block closing
+        self.destroy()
 
     # ---- save ------------------------------------------------------------
     def discard(self):
@@ -276,10 +303,10 @@ class App(tk.Tk):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default=DEFAULT_DB); ap.add_argument("--config", default=DEFAULT_CONFIG)
-    ap.add_argument("--force", action="store_true")
+    ap.add_argument("--force", action="store_true"); ap.add_argument("--state", default=DEFAULT_STATE)
     a = ap.parse_args()
     try:
         store = st.Store(a.db, a.config, a.force)
     except (OSError, RuntimeError) as e:
         tk.Tk().withdraw(); messagebox.showerror("Cannot open scheduler DB", str(e)); raise SystemExit(1)
-    App(store).mainloop()
+    App(store, a.state).mainloop()
