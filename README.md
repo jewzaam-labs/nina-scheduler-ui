@@ -1,8 +1,13 @@
 # nina-scheduler-ui
 
-Tkinter app (stdlib only, Python 3.8+) to manage NINA Target Scheduler targets by **exposure count** and **hide** them.
+Desktop app to manage NINA Target Scheduler targets by **exposure count** and **active** state.
 
-    py app.py [--config PATH] [--db PATH] [--nina-profiles PATH] [--force]
+## Installation
+No dependencies: Python 3 with tkinter (developed on 3.13). Clone the repo and run:
+
+    py app.py [--config PATH] [--db PATH] [--nina-profiles PATH] [--force] [--state PATH] [--version]
+
+Status: [STATUS.md](STATUS.md). Screenshots: [selecting a target](docs/1-selected-list-focus.jpg), [Settings](docs/13-settings.jpg), [Sync from NINA](docs/11-merged-db-sync.jpg).
 
 Locations and profile settings are in the config file (see Config below). The UI expects one project per target (the layout your database has after the one-time merge of the LRGB and SHO projects).
 
@@ -38,4 +43,5 @@ Profile names come from the NINA profile files (the id if a profile has none). `
 - **Enter** or **Esc** in a box returns to the list with the same target selected. Esc does not undo anything; typed numbers are already staged. Up/Down inside a box do nothing, Left/Right move the text cursor.
 - Every column header sorts (click again to reverse). Sort, profile, filters and window size are remembered in `%LocalAppData%\nina-scheduler-ui\state.json` (`--state PATH` overrides). Closing with unsaved changes asks first. A target whose Active state you just changed stays listed (inactive or active, whatever the *show inactive* setting) until you Save, so Space can undo it.
 
-Screenshots: `docs/`. Tests: `py -m unittest test_store`.
+## Development
+Tests need no extra packages: `py -m unittest test_store test_config test_cli`.

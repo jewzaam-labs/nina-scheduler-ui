@@ -15,6 +15,10 @@ COLS = {"active": ("Active", 60), "name": ("Target", 340), "prio": ("Prio", 55),
 HELP = "Space toggles Active for the selected target. Tab or Enter enters the Desired boxes (Tab / Shift-Tab to move, Enter or Esc back to the list)."
 DEFAULT_STATE = os.path.join(appconfig.LOCAL, "nina-scheduler-ui", "state.json")
 GREEN, GREY = "#1a7f37", "#8a8a8a"
+ODD_BG, EDITED_BG = "#f3f6fa", "#fff2b3"      # alternate row / row with unsaved changes
+FONT_BOLD = ("Segoe UI", 9, "bold")
+EXIT_SUCCESS, EXIT_ERROR = 0, 1
+__version__ = "0.1.0"
 RIGHT = ("done", "hours", "left")  # numeric columns are right-justified so % signs and decimals line up
 CHECKED, UNCHECKED = "☑", "☐"
 
@@ -26,13 +30,14 @@ def check_clicked(tv, ev):
 
 
 class App(tk.Tk):
-    def __init__(self, store, cfg, state_path=DEFAULT_STATE, force=False):
+    def __init__(self, store, cfg, *, state_path=DEFAULT_STATE, force=False):
         super().__init__()
         self.title("Scheduler targets")
         self.store, self.cfg, self.state_path, self.force = store, cfg, state_path, force
         try:
             with open(state_path, encoding="utf-8") as f: saved = json.load(f)
         except (OSError, ValueError): saved = {}
+        if not isinstance(saved, dict): saved = {}
         self.geometry(saved.get("geometry", "1100x800"))
         self.pending = {}   # target name -> {"hidden": bool (= inactive), "counts": {filter: count}}
         self.rows, self.filters, self.profile_id = [], [], None
@@ -63,10 +68,10 @@ class App(tk.Tk):
         pw = ttk.PanedWindow(self, orient="vertical"); pw.pack(fill="both", expand=True, padx=6)
         self.tree = ttk.Treeview(pw, show="headings", selectmode="extended")
         pw.add(self.tree, weight=2)
-        self.tree.tag_configure("odd", background="#f3f6fa")
+        self.tree.tag_configure("odd", background=ODD_BG)
         self.tree.tag_configure("complete", foreground=GREEN)
         self.tree.tag_configure("inactive", foreground=GREY)
-        self.tree.tag_configure("edited", background="#fff2b3")
+        self.tree.tag_configure("edited", background=EDITED_BG)
         self.tree.bind("<space>", lambda e: (self.toggle_active(), "break")[1])
         self.tree.bind("<Button-1>", self.on_click, add="+")
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_detail())
@@ -87,7 +92,7 @@ class App(tk.Tk):
     def sync_buttons(self):
         n = len(self.pending)
         for b in (self.save_btn, self.discard_btn): b.state(["!disabled"] if n else ["disabled"])
-        self.legend.config(text="Unsaved changes" if n else "", bg="#fff2b3" if n else self.cget("bg"))
+        self.legend.config(text="Unsaved changes" if n else "", bg=EDITED_BG if n else self.cget("bg"))
 
     # ---- model helpers ---------------------------------------------------
     def row(self, name): return next(r for r in self.rows if r["name"] == name)
@@ -233,9 +238,8 @@ class App(tk.Tk):
             w = tk.Label(f, text=text, anchor=anchor, **kw); w.grid(row=row, column=col, columnspan=span, sticky="nsew", padx=4, pady=1); return w
         for c, w in enumerate((50, 70, 80, 90, 90, 90, 90)): f.columnconfigure(c, minsize=w)
         lab("", 0, 0, 3); lab("Images", 0, 3, 2, anchor="center", relief="groove"); lab("Hours", 0, 5, 2, anchor="center", relief="groove")
-        bold = ("Segoe UI", 9, "bold")
-        lab("Filter", 1, 0, 2, anchor="w", font=bold)
-        for c, t in ((2, "Progress"), (3, "Desired"), (4, "Remaining"), (5, "Desired"), (6, "Remaining")): lab(t, 1, c, font=bold)
+        lab("Filter", 1, 0, 2, anchor="w", font=FONT_BOLD)
+        for c, t in ((2, "Progress"), (3, "Desired"), (4, "Remaining"), (5, "Desired"), (6, "Remaining")): lab(t, 1, c, font=FONT_BOLD)
         for i, fn in enumerate(fl):
             row = i + 2
             w = {"name": lab("", row, 0, anchor="w"), "exp": lab("", row, 1), "prog": lab("", row, 2)}
@@ -288,11 +292,9 @@ class App(tk.Tk):
     def close(self):
         if self.pending and not messagebox.askyesno("Unsaved changes", "Close and discard unsaved changes?"): return
         try:
-            os.makedirs(os.path.dirname(self.state_path), exist_ok=True)
-            with open(self.state_path, "w", encoding="utf-8") as f:
-                json.dump({"sort_key": self.sort_key, "sort_rev": self.sort_rev, "geometry": self.geometry(),
-                           "profile": self.profile_id or self.saved_profile, "plans_only": self.plans_only.get(),
-                           "show_inactive": self.show_inactive.get()}, f)
+            appconfig.write_json(self.state_path, {"sort_key": self.sort_key, "sort_rev": self.sort_rev, "geometry": self.geometry(),
+                                                   "profile": self.profile_id or self.saved_profile, "plans_only": self.plans_only.get(),
+                                                   "show_inactive": self.show_inactive.get()})
         except OSError: pass  # state is a convenience; never block closing
         self.destroy()
 
@@ -313,6 +315,7 @@ class App(tk.Tk):
         plan = self.store.sync_plan(self.profile_id, prof["targets"])
 
         dlg = tk.Toplevel(self); dlg.title("Sync from NINA"); dlg.transient(self); dlg.geometry("900x520")
+        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
         head = f"NINA profile '{prof['name']}': {len(prof['targets'])} saved targets in {prof['folder']}"
         if prof["errors"]: head += f"   ({len(prof['errors'])} unreadable: {prof['errors'][0]})"
         ttk.Label(dlg, text=head, wraplength=870, justify="left").pack(anchor="w", padx=8, pady=(8, 4))
@@ -361,6 +364,7 @@ class App(tk.Tk):
             self.set_status(f"synced: {len(names['new'])} new, {len(names['changed'])} moved, {len(names['gone'])} made inactive")
         ttk.Button(foot, text="Close", command=dlg.destroy).pack(side="right")
         ttk.Button(foot, text="Apply ticked changes", command=apply).pack(side="right", padx=6)
+        dlg.wait_visibility(); dlg.grab_set()
 
     # ---- settings ----------------------------------------------------------
     def settings_dialog(self):
@@ -368,6 +372,7 @@ class App(tk.Tk):
         if self.pending: messagebox.showinfo("Settings", "Save or discard your changes first."); return
         cfg, dlg = self.cfg, tk.Toplevel(self)
         dlg.title("Settings"); dlg.transient(self); dlg.geometry("900x480")
+        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
         sv = {k: tk.StringVar(value=str(cfg[k])) for k in ("scheduler_db", "nina_profiles_dir")}
         frm = ttk.Frame(dlg); frm.pack(fill="x", padx=10, pady=8)
         frm.columnconfigure(1, weight=1)
@@ -410,11 +415,11 @@ class App(tk.Tk):
         bf = ttk.Frame(dlg); bf.pack(fill="x", padx=10, pady=8)
         ttk.Button(bf, text="Cancel", command=dlg.destroy).pack(side="right")
         ttk.Button(bf, text="Save", command=save).pack(side="right", padx=6)
-        dlg.grab_set()
+        dlg.wait_visibility(); dlg.grab_set()
 
     def reopen(self):
         """Open the scheduler DB named in the config (a new Store), then rebuild the profile list. Raises before changing anything if it fails."""
-        new = st.Store(self.cfg["scheduler_db"], self.force, self.cfg)
+        new = st.Store(self.cfg["scheduler_db"], force=self.force, settings=self.cfg)
         self.store.conn.close(); self.store = new
         prev = self.profile_id
         self.pending, self.rows, self.form_key, self.profile_id = {}, [], None, None
@@ -440,18 +445,37 @@ class App(tk.Tk):
         self.set_status(f"saved {len(log)} changes")
 
 
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default=appconfig.DEFAULT_PATH, help="app config file (created with defaults on first run)")
+def parse_args(argv=None):
+    ap = argparse.ArgumentParser(description="manage NINA Target Scheduler targets")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    ap.add_argument("--config", default=appconfig.DEFAULT_PATH, help="app config file, created with defaults on first run")
     ap.add_argument("--db", help="scheduler database, overrides the config for this run")
     ap.add_argument("--nina-profiles", help="NINA profiles folder, overrides the config for this run")
-    ap.add_argument("--force", action="store_true"); ap.add_argument("--state", default=DEFAULT_STATE)
-    a = ap.parse_args()
-    cfg = appconfig.AppConfig.load(a.config)
-    if a.db: cfg["scheduler_db"] = a.db
-    if a.nina_profiles: cfg["nina_profiles_dir"] = a.nina_profiles
+    ap.add_argument("--force", action="store_true", help="open a scheduler database whose schema version is not verified")
+    ap.add_argument("--state", default=DEFAULT_STATE, help="state file with sort order, window size and last profile")
+    return ap.parse_args(argv)
+
+
+def report_error(title, text):
+    root = tk.Tk()
+    root.withdraw()
+    messagebox.showerror(title, text)
+    root.destroy()
+
+
+def main(argv=None):
+    a = parse_args(argv)
     try:
-        store = st.Store(cfg["scheduler_db"], a.force, cfg)
-    except (OSError, RuntimeError) as e:
-        tk.Tk().withdraw(); messagebox.showerror("Cannot open scheduler DB", f"{e}" + chr(10) + chr(10) + f"Set scheduler_db in {a.config}"); raise SystemExit(1)
-    App(store, cfg, a.state, a.force).mainloop()
+        cfg = appconfig.AppConfig.load(a.config)
+        if a.db: cfg["scheduler_db"] = a.db
+        if a.nina_profiles: cfg["nina_profiles_dir"] = a.nina_profiles
+        store = st.Store(cfg["scheduler_db"], force=a.force, settings=cfg)
+    except (OSError, RuntimeError, ValueError) as e:
+        report_error("Cannot start", f"{e}" + chr(10) + chr(10) + f"Set scheduler_db in {a.config}")
+        return EXIT_ERROR
+    App(store, cfg, state_path=a.state, force=a.force).mainloop()
+    return EXIT_SUCCESS
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

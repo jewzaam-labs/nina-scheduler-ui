@@ -13,27 +13,42 @@ DEFAULTS = {
 }
 
 
+def write_json(path, data):
+    """Write JSON atomically: a crash mid-write leaves the old file, never a truncated one."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, path)
+
+
 class AppConfig:
-    def __init__(self, data=None, path=None):
+    def __init__(self, data=None, *, path=None):
         self.path = path
         self.data = {**DEFAULTS, **(data or {})}
-        self.data["profiles"] = dict(self.data.get("profiles") or {})
+        self.data["profiles"] = dict(self.data["profiles"])
 
     @classmethod
     def load(cls, path=DEFAULT_PATH):
-        """Load the config; if the file does not exist, create it with defaults."""
+        """Load the config; if the file does not exist, create it with defaults. A file that cannot be used raises ValueError naming the problem."""
         try:
             with open(path, encoding="utf-8") as f:
-                return cls(json.load(f), path)
+                data = json.load(f)
         except FileNotFoundError:
-            cfg = cls({}, path)
+            cfg = cls({}, path=path)
             cfg.save()
             return cfg
+        except (OSError, ValueError) as e:
+            raise ValueError(f"cannot read {path}: {e}") from e
+        problem = (not isinstance(data, dict) and "the top level must be an object") or next(
+            (f"'{k}' must be {t.__name__}" for k, t in (("scheduler_db", str), ("nina_profiles_dir", str), ("profiles", dict))
+             if not isinstance(data.get(k, DEFAULTS[k]), t)), None)
+        if problem:
+            raise ValueError(f"{path}: {problem}")
+        return cls({k: v for k, v in data.items() if k in DEFAULTS}, path=path)
 
     def save(self):
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as f:
-            json.dump(self.data, f, indent=2)
+        write_json(self.path, self.data)
 
     def __getitem__(self, key): return self.data[key]
     def __setitem__(self, key, value): self.data[key] = value

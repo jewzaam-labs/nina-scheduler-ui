@@ -20,7 +20,7 @@ NEW_TARGET = {"active": 1, "epochcode": 2, "roi": 100}
 
 
 class Store:
-    def __init__(self, db_path, force=False, settings=None):
+    def __init__(self, db_path, *, force=False, settings=None):
         self.db_path = Path(db_path)
         if not self.db_path.is_file():  # sqlite would silently create an empty DB
             raise FileNotFoundError(f"scheduler DB not found: {self.db_path}")
@@ -57,7 +57,7 @@ class Store:
         return {r[0]: r[1] for r in self.conn.execute(
             "select name, defaultexposure from exposuretemplate where profileid=?", (profile_id,))}
 
-    def rows(self, profile_id, show_hidden=False):
+    def rows(self, profile_id, *, show_hidden=False):
         """One row per target name in the draft/active projects: dict(name, hidden, priority, cells={template: (desired, accepted, exposure_s)})."""
         q = f"""select p.priority, t.name tname, t.active, et.name fname, ep.desired, ep.accepted, et.defaultexposure
                 from project p join target t on t.projectid=p.id
@@ -161,7 +161,7 @@ class Store:
         gone = sorted({r["name"] for k, rs in have.items() if k not in seen for r in rs if r["active"] and r["state"] in DEFAULT_STATES})
         return {"new": new, "changed": changed, "gone": gone}
 
-    def apply_sync(self, profile_id, create=(), update=(), deactivate=()):
+    def apply_sync(self, profile_id, *, create=(), update=(), deactivate=()):
         """Create targets (one project per target name, created active; mosaic panels share one), update coordinates, deactivate named targets."""
         return self._transaction(lambda: self._apply_sync(profile_id, create, update, deactivate))
 

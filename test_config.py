@@ -1,4 +1,9 @@
-import json, os, sqlite3, tempfile, unittest
+import json
+import os
+import sqlite3
+import tempfile
+import unittest
+from unittest import mock
 
 import appconfig
 from store import Store
@@ -57,6 +62,26 @@ class ConfigTests(unittest.TestCase):
     def test_equal_labels_get_the_id(self):
         open(os.path.join(self.nina, "B.profile"), "w", encoding="utf-8").write(XML.format(i="B", n="Rig A", f=""))   # same name as profile A
         self.assertEqual(Store(self.db, settings=self.cfg()).profiles(), [("A", "Rig A (A)"), ("B", "Rig A (B)")])
+
+    def test_unusable_config_files_are_reported(self):
+        os.makedirs(os.path.dirname(self.path))
+        for text, part in (("{nope", "cannot read"), ("[1]", "top level"), ('{"scheduler_db": 3}', "scheduler_db"), ('{"profiles": []}', "profiles")):
+            open(self.path, "w").write(text)
+            with self.assertRaises(ValueError) as e:
+                appconfig.AppConfig.load(self.path)
+            self.assertIn(part, str(e.exception), text)
+
+    def test_unknown_keys_are_dropped(self):
+        os.makedirs(os.path.dirname(self.path))
+        open(self.path, "w").write(json.dumps({"scheduler_db": "x", "junk": 1}))
+        self.assertNotIn("junk", appconfig.AppConfig.load(self.path).data)
+
+    def test_save_is_atomic(self):
+        c = self.cfg(); c.save()
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), ["config.json"])      # no temp file left behind
+        with mock.patch("os.replace", side_effect=OSError("disk")):
+            with self.assertRaises(OSError): c.save()
+        self.assertEqual(json.load(open(self.path))["scheduler_db"], c["scheduler_db"])    # the old file is intact
 
 
 if __name__ == "__main__":

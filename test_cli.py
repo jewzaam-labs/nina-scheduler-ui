@@ -1,0 +1,58 @@
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+import app
+import appconfig
+
+
+class MainTests(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.cfg_path = os.path.join(self.d, "config.json")
+        self.state = os.path.join(self.d, "state.json")
+
+    def run_main(self, *argv):
+        with mock.patch.object(app, "App") as App, mock.patch.object(app.st, "Store") as Store, mock.patch.object(app, "report_error") as err:
+            rc = app.main(["--config", self.cfg_path, "--state", self.state, *argv])
+        return rc, App, Store, err
+
+    def test_overrides_reach_the_store_and_the_window(self):
+        rc, App, Store, err = self.run_main("--db", "X.sqlite", "--nina-profiles", "P", "--force")
+        self.assertEqual(rc, app.EXIT_SUCCESS)
+        Store.assert_called_once()
+        self.assertEqual((Store.call_args.args[0], Store.call_args.kwargs["force"]), ("X.sqlite", True))
+        cfg = Store.call_args.kwargs["settings"]
+        self.assertEqual((cfg["scheduler_db"], cfg["nina_profiles_dir"]), ("X.sqlite", "P"))
+        self.assertEqual((App.call_args.kwargs["state_path"], App.call_args.kwargs["force"]), (self.state, True))
+        App.return_value.mainloop.assert_called_once()
+        self.assertNotIn("X.sqlite", open(self.cfg_path).read())          # overrides are for this run only
+
+    def test_defaults_come_from_the_config_file(self):
+        appconfig.write_json(self.cfg_path, {"scheduler_db": "from-config.sqlite"})
+        rc, App, Store, err = self.run_main()
+        self.assertEqual((rc, Store.call_args.args[0], Store.call_args.kwargs["force"]), (app.EXIT_SUCCESS, "from-config.sqlite", False))
+
+    def test_unusable_database_exits_with_an_error(self):
+        with mock.patch.object(app.st, "Store", side_effect=FileNotFoundError("scheduler DB not found: Y")),                 mock.patch.object(app, "App") as App, mock.patch.object(app, "report_error") as err:
+            rc = app.main(["--config", self.cfg_path, "--state", self.state])
+        self.assertEqual(rc, app.EXIT_ERROR)
+        self.assertIn("scheduler DB not found", err.call_args.args[1])
+        App.assert_not_called()
+
+    def test_corrupt_config_exits_with_an_error(self):
+        open(self.cfg_path, "w").write("{not json")
+        rc, App, Store, err = self.run_main()
+        self.assertEqual(rc, app.EXIT_ERROR)
+        self.assertIn("config.json", err.call_args.args[1])
+        Store.assert_not_called()
+
+    def test_version_flag(self):
+        with self.assertRaises(SystemExit) as e, mock.patch("sys.stdout"):
+            app.parse_args(["--version"])
+        self.assertEqual(e.exception.code, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
