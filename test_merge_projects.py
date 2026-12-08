@@ -137,6 +137,23 @@ class MergeTests(unittest.TestCase):
         line = next(l for l in text.splitlines() if l.strip().startswith("M1 "))
         self.assertIn("LRGB 15   SHO 5", line); self.assertIn("->  LRGB 15   SHO 5", line)         # preserved, no asterisk
 
+    def test_unused_template_inferred_from_sibling_and_group(self):
+        # B2 is a second template of filter L (no plans): inherits L's value. Q-profile template R has no plans but its group is LRGB
+        # (plans of filter R sit in LRGB projects of profile P), and Q's LRGB projects dither at 12.
+        extra = ("insert into exposuretemplate values (5,'P','L2','L',-1),(6,'Q','R','R',-1);"
+                 "insert into project values (30,'Q','A+LRGB',1,0,12,0,30,0,0,0,0,1,0,0,0),(31,'Q','B+LRGB',1,0,12,0,30,0,0,0,0,1,0,0,0),(32,'Q','C+LRGB',1,0,12,0,30,0,0,0,0,1,0,0,0);")
+        p = make(PAIR + extra); rc, text = self.go(p, apply=True)
+        self.assertEqual(rc, 0, text)
+        self.assertEqual(q(p, "select name, profileId, ditherevery from exposuretemplate where Id in (5,6) order by Id"), [("L2", "P", 15), ("R", "Q", 12)])
+        self.assertIn("no plans use it", text); self.assertNotIn("still at -1", text)
+
+    def test_profile_without_projects(self):
+        p = make(PAIR + "insert into exposuretemplate values (7,'EMPTY','L','L',-1);")
+        rc, text = self.go(p, apply=True); self.assertEqual(rc, 0, text)
+        self.assertEqual(q(p, "select ditherevery from exposuretemplate where Id=7"), [(-1,)]); self.assertIn("profile has no projects", text)
+        rc, text = self.go(p, apply=True, unused_dither=6)
+        self.assertEqual(q(p, "select ditherevery from exposuretemplate where Id=7"), [(6,)])
+
     def test_unknown_schema_refused(self):
         p = make(PAIR); c = sqlite3.connect(p); c.execute("pragma user_version=99"); c.close()
         rc, text = self.go(p, apply=True); self.assertEqual(rc, 2)

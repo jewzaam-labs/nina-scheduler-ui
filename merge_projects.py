@@ -67,37 +67,63 @@ def pick_dither(votes):
     return next((v for v in tied if v > 0), tied[0])
 
 
-def dither_to_templates(conn, profile_id, log, label, unused=None):
+def filter_group(conn, filtername, groups):
+    """Group suffix (LRGB, SHO...) that plans of this physical filter belong to, anywhere in the DB (majority)."""
+    c = collections.Counter()
+    for (n,) in conn.execute("""select p.name from exposureplan ep join exposuretemplate et on et.Id=ep.exposureTemplateId
+            join target t on t.Id=ep.targetid join project p on p.Id=t.projectid where et.filtername=?""", (filtername,)):
+        base, g = split_group(n, groups)
+        if g: c[g] += 1
+    return c.most_common(1)[0][0] if c else None
+
+
+def dither_to_templates(conn, profile_id, log, label, unused=None, groups=frozenset()):
+    """Give every template at -1 an explicit value. Order: (1) the projects whose plans use it, majority; (2) another template
+    of the same physical filter in this profile; (3) the filter's group (from plans anywhere) -> that group's project dither
+    in this profile; (4) --unused-dither; else left at -1 and listed."""
     votes = collections.defaultdict(collections.Counter)
     who = collections.defaultdict(list)
     for tid, d, pname in conn.execute("""select distinct et.Id, p.ditherevery, p.name from exposureplan ep join exposuretemplate et on et.Id=ep.exposureTemplateId
             join target t on t.Id=ep.targetid join project p on p.Id=t.projectid where p.profileid=? and et.profileid=?""", (profile_id, profile_id)):
         votes[tid][d] += 1
         who[(tid, d)].append(pname)
-    overall = collections.Counter()
-    for v in votes.values(): overall.update(v)
+    tpls = conn.execute("select Id, name, filtername, ditherevery from exposuretemplate where profileid=? order by Id", (profile_id,)).fetchall()
+    value = {t["Id"]: t["ditherevery"] for t in tpls if t["ditherevery"] is not None and t["ditherevery"] != -1}   # already explicit
     out = 0
-    for tid, name, cur in conn.execute("select Id, name, ditherevery from exposuretemplate where profileid=?", (profile_id,)).fetchall():
-        if cur is not None and cur != -1:
-            continue
-        if tid in votes:
-            val = pick_dither(votes[tid])
-            if len(votes[tid]) > 1:
-                dissent = {d: n for d, n in votes[tid].items() if d != val}
-                log["dither_conflict_plans_allowed"] += conn.execute("""select count(*) from exposureplan ep join target t on t.Id=ep.targetid
-                    join project p on p.Id=t.projectid where ep.exposureTemplateId=? and p.ditherevery<>?""", (tid, val)).fetchone()[0]
-                names = sorted({p for (t_, d), ps in who.items() if t_ == tid and d != val for p in ps})
-                log["dither_conflicts"].append(f"  {label}: template {name}: projects use {dict(votes[tid])}, chose {val}; these change: "
-                                               + ", ".join(names[:8]) + (f" (+{len(names) - 8} more)" if len(names) > 8 else ""))
-        elif unused is not None:
-            val = unused
-        else:
-            log["unresolved"].append(f"  {label}: template {name} (no plans use it, left at -1)")
-            continue
-        conn.execute("update exposuretemplate set ditherevery=? where Id=?", (val, tid))
-        log["dither_set"].append(f"  {label}: template {name}: -1 -> {val}")
-        out += 1
+
+    def setv(t, val, why=""):
+        nonlocal out
+        conn.execute("update exposuretemplate set ditherevery=? where Id=?", (val, t["Id"]))
+        value[t["Id"]] = val; out += 1
+        log["dither_set"].append(f"  {label}: template {t['name']}: -1 -> {val}{why}")
+
+    for t in tpls:                                                   # (1) used templates
+        if t["Id"] in value or t["Id"] not in votes: continue
+        tid, name, val = t["Id"], t["name"], pick_dither(votes[t["Id"]])
+        if len(votes[tid]) > 1:
+            log["dither_conflict_plans_allowed"] += conn.execute("""select count(*) from exposureplan ep join target t on t.Id=ep.targetid
+                join project p on p.Id=t.projectid where ep.exposureTemplateId=? and p.ditherevery<>?""", (tid, val)).fetchone()[0]
+            names = sorted({p for (t_, d), ps in who.items() if t_ == tid and d != val for p in ps})
+            log["dither_conflicts"].append(f"  {label}: template {name}: projects use {dict(votes[tid])}, chose {val}; these change: "
+                                           + ", ".join(names[:8]) + (f" (+{len(names) - 8} more)" if len(names) > 8 else ""))
+        setv(t, val)
+    for t in tpls:                                                   # unused templates
+        if t["Id"] in value: continue
+        sib = next((value[o["Id"]] for o in tpls if o["Id"] in value and o["filtername"] == t["filtername"]), None)
+        if sib is not None:
+            setv(t, sib, f"   (no plans use it; same filter {t['filtername']} as another template)"); continue
+        g = filter_group(conn, t["filtername"], groups)
+        pv = collections.Counter(r[0] for r in conn.execute("select ditherevery from project where profileid=? and name like ?", (profile_id, "%+" + (g or "<no-group>"))))
+        if g and pv:
+            setv(t, pick_dither(pv), f"   (no plans use it; filter {t['filtername']} belongs to {g}, whose projects here use {dict(pv)})"); continue
+        if unused is not None:
+            setv(t, unused, "   (no plans use it; --unused-dither)"); continue
+        log["unresolved"].append(f"  {label}: template {name_of(t)} (no plans use it and its group is unknown, left at -1)")
     return out
+
+
+def name_of(t):
+    return t["name"]
 
 
 def merge_profile(conn, profile_id, groups, log, verbose):
@@ -255,6 +281,7 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
     pre_eff = effective_dither(conn)
     pre_proj = conn.execute("select count(*) from project").fetchone()[0]
     gmap = {pid: infer_groups(conn, pid, groups) for pid in profiles}
+    allg = set().union(*(infer_groups(conn, r[0], groups) for r in conn.execute('select distinct profileid from project').fetchall()))
     snaps = {pid: snapshot(conn, pid, gmap[pid]) for pid in profiles}
     start = conn.total_changes
     report, stats = [], {}
@@ -270,7 +297,17 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
         for pid in profiles:
             label = names.get(pid, pid[:8])
             log["profiles"].append((label, conn.execute("select count(*) from project where profileid=?", (pid,)).fetchone()[0]))
-            if dither: dither_to_templates(conn, pid, log, label, unused_dither)
+            if dither: dither_to_templates(conn, pid, log, label, unused_dither, allg)
+        if dither and not profile:   # profiles that have templates but no projects: nothing to infer from
+            for pid, in conn.execute("select distinct profileid from exposuretemplate where profileid not in (select profileid from project)").fetchall():
+                label = names.get(pid, pid[:8])
+                for t in conn.execute("select Id, name, ditherevery from exposuretemplate where profileid=?", (pid,)).fetchall():
+                    if t["ditherevery"] not in (None, -1): continue
+                    if unused_dither is not None:
+                        conn.execute("update exposuretemplate set ditherevery=? where Id=?", (unused_dither, t["Id"]))
+                        log["dither_set"].append(f"  {label}: template {t['name']}: -1 -> {unused_dither}   (profile has no projects; --unused-dither)")
+                    else:
+                        log["unresolved"].append(f"  {label}: template {t['name']} (profile has no projects, left at -1)")
         if merge:
             for pid in profiles:
                 c0 = {k: v for k, v in log.items() if isinstance(v, int)}
@@ -306,6 +343,10 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
     out(f"  mixed project states resolved: {log['state_mixed']}; empty duplicate plans dropped: {log['empty_plans_dropped']}; "
         f"override/cadence rows removed: {log['order_rows_deleted']}")
     out(f"  exposure templates given an explicit dither: {len(log['dither_set'])}")
+    inferred = [l for l in log["dither_set"] if "no plans use it" in l]
+    if inferred:
+        out(f"  of those, {len(inferred)} are templates no plan uses today; their value was inferred:")
+        for l in inferred: out(l)
     if log["unresolved"]:
         out(f"  templates still at -1 (unused, so no effect today; set them in the plugin or pass --unused-dither N): {len(log['unresolved'])}")
         for l in log["unresolved"]: out(l)

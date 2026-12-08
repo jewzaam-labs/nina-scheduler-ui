@@ -1,15 +1,45 @@
 DRY RUN (nothing written; add --apply to write): C:/quarantine/uitest/m2.sqlite
   projects 627 -> 276   (274 sets merged/renamed, 351 projects removed, 565 duplicate targets joined, 0 targets moved)
   mixed project states resolved: 114; empty duplicate plans dropped: 0; override/cadence rows removed: 0
-  exposure templates given an explicit dither: 31
-  templates still at -1 (unused, so no effect today; set them in the plugin or pass --unused-dither N): 7
-  SQA55@f4.8+ZWO ASI2600MM Pro: template R (no plans use it, left at -1)
-  SQA55@f4.8+ZWO ASI2600MM Pro: template G (no plans use it, left at -1)
-  SQA55@f4.8+ZWO ASI2600MM Pro: template B (no plans use it, left at -1)
-  SQA55@f4.8+ZWO ASI2600MM Pro: template O (no plans use it, left at -1)
-  SQA55@f4.8+ZWO ASI2600MM Pro: template S (no plans use it, left at -1)
-  SQA55@f4.8+ZWO ASI2600MM Pro: template L no avoid (no plans use it, left at -1)
-  C8H@f1.9+AP26CC: template ALPT (no plans use it, left at -1)
+  exposure templates given an explicit dither: 38
+  of those, 7 are templates no plan uses today; their value was inferred:
+  SQA55@f4.8+ZWO ASI2600MM Pro: template R: -1 -> 15   (no plans use it; filter R belongs to LRGB, whose projects here use {15: 15})
+  SQA55@f4.8+ZWO ASI2600MM Pro: template G: -1 -> 15   (no plans use it; filter G belongs to LRGB, whose projects here use {15: 15})
+  SQA55@f4.8+ZWO ASI2600MM Pro: template B: -1 -> 15   (no plans use it; filter B belongs to LRGB, whose projects here use {15: 15})
+  SQA55@f4.8+ZWO ASI2600MM Pro: template O: -1 -> 5   (no plans use it; filter O belongs to SHO, whose projects here use {5: 15})
+  SQA55@f4.8+ZWO ASI2600MM Pro: template S: -1 -> 5   (no plans use it; filter S belongs to SHO, whose projects here use {5: 15})
+  SQA55@f4.8+ZWO ASI2600MM Pro: template L no avoid: -1 -> 15   (no plans use it; same filter L as another template)
+  C8H@f1.9+AP26CC: template ALPT: -1 -> 4   (no plans use it; filter ALPT belongs to ALPT, whose projects here use {4: 13})
+  templates still at -1 (unused, so no effect today; set them in the plugin or pass --unused-dither N): 29
+  C8@f6.3+ZWO ASI2600MM Pro: template L (profile has no projects, left at -1)
+  C8@f6.3+ZWO ASI2600MM Pro: template R (profile has no projects, left at -1)
+  C8@f6.3+ZWO ASI2600MM Pro: template G (profile has no projects, left at -1)
+  C8@f6.3+ZWO ASI2600MM Pro: template B (profile has no projects, left at -1)
+  C8@f6.3+ZWO ASI2600MM Pro: template O (profile has no projects, left at -1)
+  C8@f6.3+ZWO ASI2600MM Pro: template H (profile has no projects, left at -1)
+  C8@f6.3+ZWO ASI2600MM Pro: template S (profile has no projects, left at -1)
+  150PDS@f4.75+ZWO ASI2600MM Pro: template L (profile has no projects, left at -1)
+  150PDS@f4.75+ZWO ASI2600MM Pro: template R (profile has no projects, left at -1)
+  150PDS@f4.75+ZWO ASI2600MM Pro: template G (profile has no projects, left at -1)
+  150PDS@f4.75+ZWO ASI2600MM Pro: template B (profile has no projects, left at -1)
+  150PDS@f4.75+ZWO ASI2600MM Pro: template O (profile has no projects, left at -1)
+  150PDS@f4.75+ZWO ASI2600MM Pro: template H (profile has no projects, left at -1)
+  150PDS@f4.75+ZWO ASI2600MM Pro: template S (profile has no projects, left at -1)
+  E120@f7.0+ZWO ASI2600MM Pro: template L (profile has no projects, left at -1)
+  E120@f7.0+ZWO ASI2600MM Pro: template R (profile has no projects, left at -1)
+  E120@f7.0+ZWO ASI2600MM Pro: template G (profile has no projects, left at -1)
+  E120@f7.0+ZWO ASI2600MM Pro: template B (profile has no projects, left at -1)
+  E120@f7.0+ZWO ASI2600MM Pro: template O (profile has no projects, left at -1)
+  E120@f7.0+ZWO ASI2600MM Pro: template H (profile has no projects, left at -1)
+  E120@f7.0+ZWO ASI2600MM Pro: template S (profile has no projects, left at -1)
+  C8E@f7.0+ZWO ASI2600MM Pro: template L (profile has no projects, left at -1)
+  C8E@f7.0+ZWO ASI2600MM Pro: template R (profile has no projects, left at -1)
+  C8E@f7.0+ZWO ASI2600MM Pro: template G (profile has no projects, left at -1)
+  C8E@f7.0+ZWO ASI2600MM Pro: template B (profile has no projects, left at -1)
+  C8E@f7.0+ZWO ASI2600MM Pro: template S (profile has no projects, left at -1)
+  C8E@f7.0+ZWO ASI2600MM Pro: template H (profile has no projects, left at -1)
+  C8E@f7.0+ZWO ASI2600MM Pro: template O (profile has no projects, left at -1)
+  Raptor@f4.5+XSi: template UVIR (profile has no projects, left at -1)
   DITHER CONFLICTS (projects of one filter used different values; majority chosen, minority plans will change):
   SQA55@f5.3+ATR585M: template R: projects use {15: 6, 10: 29}, chose 10; these change: Amas de l'Ecu de Sobieski+LRGB, Brocchi's Cluster+LRGB, C3 and Friends+LRGB, C67 and Dust+LRGB, Jellyfish Nebula Sh2-248+LRGB, Sagittarius Cluster M22+LRGB
   SQA55@f5.3+ATR585M: template G: projects use {15: 6, 10: 29}, chose 10; these change: Amas de l'Ecu de Sobieski+LRGB, Brocchi's Cluster+LRGB, C3 and Friends+LRGB, C67 and Dust+LRGB, Jellyfish Nebula Sh2-248+LRGB, Sagittarius Cluster M22+LRGB
@@ -302,7 +332,7 @@ DRY RUN (nothing written; add --apply to write): C:/quarantine/uitest/m2.sqlite
 
 == SQA55@f4.8+ZWO ASI2600MM Pro ==
    projects 30 -> 15   (sets merged/renamed 15, duplicate targets joined 15, mixed states resolved 2)
-   dither after every, per template:  L 15   R -1   G -1   B -1   O -1   S -1   H 5   L no avoid -1
+   dither after every, per template:  L 15   R 15   G 15   B 15   O 5   S 5   H 5   L no avoid 15
    project                                      dither BEFORE (project)        dither AFTER (template)   [* = changes; - = group has no plans]
    Amas de l'Ecu de Sobieski                    LRGB 15   SHO 5            ->  LRGB -   SHO -
    Andromeda Galaxy M31                         LRGB 15   SHO 5            ->  LRGB -   SHO -
@@ -323,7 +353,7 @@ DRY RUN (nothing written; add --apply to write): C:/quarantine/uitest/m2.sqlite
 
 == C8H@f1.9+AP26CC ==
    projects 39 -> 13   (sets merged/renamed 13, duplicate targets joined 26, mixed states resolved 0)
-   dither after every, per template:  UVIR 5   LeXtr 4   ALPT -1
+   dither after every, per template:  UVIR 5   LeXtr 4   ALPT 4
    project                                      dither BEFORE (project)        dither AFTER (template)   [* = changes; - = group has no plans]
    Chaos LDN914                                 ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
    Flaming Star and Tadpole                     ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
