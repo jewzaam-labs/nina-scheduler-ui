@@ -1,6 +1,5 @@
 """Data layer for the scheduler UI: read target rows, apply edits. No UI code, stdlib only."""
 import json
-import shutil
 import sqlite3
 import time
 import uuid
@@ -98,11 +97,10 @@ class Store:
 
     # ---- writing -------------------------------------------------------
     def apply(self, profile_id, changes):
-        """changes: {target_name: {"hidden": bool?, "counts": {filter: int}}}. One transaction, backup first.
+        """changes: {target_name: {"hidden": bool?, "counts": {filter: int}}}. One transaction.
         Returns list of human-readable lines describing what was written."""
         if not changes:
             return []
-        self.backup()
         log = []
         c = self.conn
         start = c.total_changes
@@ -167,7 +165,6 @@ class Store:
     def apply_sync(self, profile_id, create=(), update=(), deactivate=()):
         """Create targets (one project per target name, created active; mosaic panels share one), update coordinates, deactivate named targets."""
         c, log, now = self.conn, [], int(time.time())
-        self.backup()
         start = c.total_changes
         try:
             td = {"active": 1, "epochcode": 2, "roi": 100, **self.defaults.get("target_defaults", {})}
@@ -233,7 +230,6 @@ class Store:
         """Give every row with an empty guid a new one (what the plugin's own migration did once, at schema 22)."""
         todo = self.missing_guids()
         if not todo: return 0
-        self.backup()
         c, start, n = self.conn, self.conn.total_changes, 0
         try:
             for t in todo:
@@ -243,12 +239,3 @@ class Store:
         except Exception:
             c.rollback(); raise
         return n
-
-    def backup(self):
-        d = self.db_path.parent / "schedulerdb-ui-backups"
-        d.mkdir(exist_ok=True)
-        dest = d / f"{self.db_path.stem}-{time.strftime('%Y%m%d-%H%M%S')}.sqlite"
-        shutil.copy2(self.db_path, dest)
-        for old in sorted(d.glob("*.sqlite"))[:-20]:  # keep the last 20
-            old.unlink()
-        return dest

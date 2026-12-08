@@ -72,7 +72,7 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(q(p, "select count(*) from overrideexposureorderitem where targetid=9"), [(1,)])         # untouched lone target kept
         self.assertEqual(q(p, "select count(*) from ruleweight"), [(5,)])
         self.assertEqual(q(p, "select change_count from db_changes"), [(1,)])
-        self.assertEqual(sorted(f.rsplit(".", 1)[1] for f in os.listdir(os.path.join(os.path.dirname(p), "schedulerdb-backups"))), ["sql", "sqlite"])   # backup + the SQL that was applied
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(p), "schedulerdb-backups")))   # no backup is made
 
     def test_dither_moves_to_templates_and_is_preserved(self):
         p = make(PAIR); before = mp.effective_dither(sqlite3.connect(p))

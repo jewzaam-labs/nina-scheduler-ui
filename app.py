@@ -337,7 +337,7 @@ class App(tk.Tk):
         guid_btn = ttk.Button(foot, text=f"Fill {sum(miss.values())} missing guids", state="normal" if miss else "disabled")
         guid_btn.pack(side="left")
         def fill():
-            if not messagebox.askyesno("Fill missing guids", f"{sum(self.store.missing_guids().values())} rows have no guid. A backup is made first. Continue?", parent=dlg): return
+            if not messagebox.askyesno("Fill missing guids", f"{sum(self.store.missing_guids().values())} rows have no guid. Continue?", parent=dlg): return
             try: n = self.store.backfill_guids()
             except Exception as e: messagebox.showerror("Failed, nothing written", str(e), parent=dlg); return
             guid_btn.config(text=f"Filled {n} guids", state="disabled")
@@ -351,7 +351,7 @@ class App(tk.Tk):
             except Exception as e:
                 messagebox.showerror("Sync failed, nothing written", str(e), parent=dlg); return
             dlg.destroy(); self.form_key = None; self.refresh(reload=True)
-            self.set_status(f"synced: {len(names['new'])} new, {len(names['changed'])} moved, {len(names['gone'])} made inactive (backup in schedulerdb-ui-backups)")
+            self.set_status(f"synced: {len(names['new'])} new, {len(names['changed'])} moved, {len(names['gone'])} made inactive")
         ttk.Button(foot, text="Close", command=dlg.destroy).pack(side="right")
         ttk.Button(foot, text="Apply ticked changes", command=apply).pack(side="right", padx=6)
         self.sync_dlg, self.sync_items, self.sync_picks, self.sync_tv = dlg, items, picks, tv
@@ -433,7 +433,7 @@ class App(tk.Tk):
             messagebox.showerror("Save failed, nothing written", str(e)); return
         self.pending = {}; self.form_key = None
         self.refresh(reload=True)
-        self.set_status(f"saved {len(log)} changes (backup in schedulerdb-ui-backups)")
+        self.set_status(f"saved {len(log)} changes")
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ dithering to the exposure templates ("Dither After Every") so the project split 
 
 Standalone, stdlib only, safe by default:
   py merge_projects.py                 dry run against %LocalAppData%\\NINA\\SchedulerPlugin\\schedulerdb.sqlite (nothing written)
-  py merge_projects.py --apply         backup, then write everything in ONE transaction
+  py merge_projects.py --apply         write everything in ONE transaction
   py merge_projects.py --db PATH --profile NAME_OR_ID --groups LRGB,SHO --no-merge --no-dither --verbose
 
 What it does, per profile:
@@ -23,10 +23,8 @@ Afterwards the database is checked (orphans, duplicate names, plan counts, effec
 import argparse
 import collections
 import os
-import shutil
 import sqlite3
 import sys
-import time
 
 KNOWN_USER_VERSIONS = {23}
 DEFAULT_DB = os.path.join(os.environ.get("LOCALAPPDATA", ""), "NINA", "SchedulerPlugin", "schedulerdb.sqlite")
@@ -318,14 +316,7 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
     snaps = {pid: snapshot(conn, pid, gmap[pid]) for pid in profiles}
     start = conn.total_changes
     report, stats, sql = [], {}, []
-    backup = None
     try:
-        if apply:  # consistent pre-image of the untouched file, before anything is changed
-            bdir = os.path.join(os.path.dirname(os.path.abspath(db)), "schedulerdb-backups")
-            os.makedirs(bdir, exist_ok=True)
-            backup = os.path.join(bdir, f"schedulerdb-before-merge-{time.strftime('%Y%m%d-%H%M%S')}.sqlite")
-            dst = sqlite3.connect(backup); conn.backup(dst); dst.close()
-            out(f"backup: {backup}")
         conn.execute("begin")
         conn.set_trace_callback(capture_sql(sql))
         for pid in profiles:
@@ -399,9 +390,7 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
     for l in report: out(l)
     script = ["BEGIN;"] + sql + ["COMMIT;"]
     if apply:
-        path = os.path.splitext(backup)[0].replace("before-merge", "applied") + ".sql"
-        with open(path, "w", encoding="utf-8") as f: f.write("\n".join(script) + "\n")
-        out(f"SQL that was applied ({len(sql)} statements): {path}")
+        out(f"SQL applied: {len(sql)} statements")
     else:
         if sql_file:
             with open(sql_file, "w", encoding="utf-8") as f: f.write("\n".join(script) + "\n")

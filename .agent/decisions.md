@@ -14,3 +14,4 @@
 - 2026-12-08 — One project per target; dither on exposure templates (plugin supports Dither After Every per template). Majority wins on conflicts; effective dither checked before and after.
 - 2026-12-08 — merge_projects.py is dry-run by default, prints the exact SQL, backs up, verifies before commit.
 - 2026-12-08 — App config in %LocalAppData%\nina-scheduler-ui\config.json (separate from state.json), only what the user asked for: scheduler DB path, NINA profiles folder, per-profile enabled. Backup/state/name/folder/filter-order extras were removed at the user's request; ask before adding options.
+- 2026-12-08 — No backups anywhere (UI, sync, guid fill, merge script): the user never asked for them and said to remove all of them.
