@@ -31,6 +31,38 @@ import time
 KNOWN_USER_VERSIONS = {23}
 DEFAULT_DB = os.path.join(os.environ.get("LOCALAPPDATA", ""), "NINA", "SchedulerPlugin", "schedulerdb.sqlite")
 ACTIVE = 1
+CTX = [""]   # label of the step being executed, written as a comment into the captured SQL
+WRITE_VERBS = {"insert", "update", "delete", "create", "drop", "replace"}
+
+
+def squash(stmt):
+    """Collapse whitespace between tokens only; string literals are kept byte for byte (names can hold double spaces)."""
+    out, quote, pending = [], False, False
+    for ch in stmt.strip():
+        if ch == "'":
+            quote = not quote
+        if not quote and ch.isspace():
+            pending = True
+            continue
+        if pending:
+            out.append(" "); pending = False
+        out.append(ch)
+    return "".join(out)
+
+
+def capture_sql(sql_list):
+    """sqlite trace callback: keep write statements (with their bound values filled in), preceded by a comment when the step changes."""
+    last = [None]
+
+    def cb(stmt):
+        words = stmt.split(None, 1)
+        if not words or words[0].lower() not in WRITE_VERBS:
+            return
+        if CTX[0] != last[0]:
+            last[0] = CTX[0]
+            sql_list.append(f"-- {CTX[0]}")
+        sql_list.append(squash(stmt) + ";")
+    return cb
 
 
 def norm(s):
@@ -142,6 +174,7 @@ def merge_profile(conn, profile_id, groups, log, verbose):
         members.sort(key=lambda r: (-plan_counts.get(r["Id"], 0), r["Id"]))
         surv, others = members[0], members[1:]
         sid = surv["Id"]
+        CTX[0] = f"merge: {base or '(empty name)'}  (keep project {sid} '{surv['name']}', fold in {[o['name'] for o in others]})"
         log["sets"] += 1
         # --- state / priority / mosaic -------------------------------------------------
         withplans = [m for m in members if plan_counts.get(m["Id"], 0) > 0]
@@ -264,7 +297,7 @@ def profile_names(config):
         return {}
 
 
-def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=True, verbose=False, force=False, out=print, config=None, unused_dither=None, changes_only=False):
+def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=True, verbose=False, force=False, out=print, config=None, unused_dither=None, changes_only=False, sql_file=None):
     v = conn.execute("pragma user_version").fetchone()[0]
     if v not in KNOWN_USER_VERSIONS and not force:
         out(f"scheduler DB user_version {v} is not one this script was verified against ({sorted(KNOWN_USER_VERSIONS)}); use --force to override")
@@ -284,7 +317,7 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
     allg = set().union(*(infer_groups(conn, r[0], groups) for r in conn.execute('select distinct profileid from project').fetchall()))
     snaps = {pid: snapshot(conn, pid, gmap[pid]) for pid in profiles}
     start = conn.total_changes
-    report, stats = [], {}
+    report, stats, sql = [], {}, []
     backup = None
     try:
         if apply:  # consistent pre-image of the untouched file, before anything is changed
@@ -294,13 +327,16 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
             dst = sqlite3.connect(backup); conn.backup(dst); dst.close()
             out(f"backup: {backup}")
         conn.execute("begin")
+        conn.set_trace_callback(capture_sql(sql))
         for pid in profiles:
             label = names.get(pid, pid[:8])
+            CTX[0] = f"dither: templates of {label}"
             log["profiles"].append((label, conn.execute("select count(*) from project where profileid=?", (pid,)).fetchone()[0]))
             if dither: dither_to_templates(conn, pid, log, label, unused_dither, allg)
         if dither and not profile:   # profiles that have templates but no projects: nothing to infer from
             for pid, in conn.execute("select distinct profileid from exposuretemplate where profileid not in (select profileid from project)").fetchall():
                 label = names.get(pid, pid[:8])
+                CTX[0] = f"dither: templates of {label} (profile without projects)"
                 for t in conn.execute("select Id, name, ditherevery from exposuretemplate where profileid=?", (pid,)).fetchall():
                     if t["ditherevery"] not in (None, -1): continue
                     if unused_dither is not None:
@@ -313,6 +349,7 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
                 c0 = {k: v for k, v in log.items() if isinstance(v, int)}
                 merge_profile(conn, pid, gmap[pid], log, verbose)
                 stats[pid] = {k: log[k] - c0.get(k, 0) for k in ("sets", "targets_joined", "state_mixed")}
+        CTX[0] = "bookkeeping"
         problems = verify(conn, pre_plans, pre_eff, log)
         post_eff = effective_dither(conn)
         for pid, (label, b) in zip(profiles, [(l, b) for l, b in log["profiles"]]):
@@ -328,6 +365,7 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
             conn.rollback()
             out("ABORTED, nothing written. Problems found:"); [out("  - " + p) for p in problems]
             return 3
+        conn.set_trace_callback(None)
         if apply:
             conn.commit()
         else:
@@ -359,6 +397,17 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
     for l in log["verbose"]: out(l)
     out("")
     for l in report: out(l)
+    script = ["BEGIN;"] + sql + ["COMMIT;"]
+    if apply:
+        path = os.path.splitext(backup)[0].replace("before-merge", "applied") + ".sql"
+        with open(path, "w", encoding="utf-8") as f: f.write("\n".join(script) + "\n")
+        out(f"SQL that was applied ({len(sql)} statements): {path}")
+    else:
+        if sql_file:
+            with open(sql_file, "w", encoding="utf-8") as f: f.write("\n".join(script) + "\n")
+            out(f"SQL written to {sql_file}")
+        out(f"-- ===== SQL that --apply would run ({len(sql)} statements; runnable as a script, e.g. in sqlite3) =====")
+        for l in script: out(l)
     return 0
 
 
@@ -382,11 +431,12 @@ def main(argv=None):
     ap.add_argument("--config", default=os.path.expandvars(r"%Dropbox%\Family Room\Astrophotography\Data\database-config.json"),
                     help="database-config.json, only used to print profile names")
     ap.add_argument("--changes-only", action="store_true", help="in the per-profile project tables list only projects whose dither changes")
+    ap.add_argument("--sql-file", help="dry run: also write the SQL to this file")
     ap.add_argument("--unused-dither", type=int, help="dither value for templates no exposure plan uses (default: leave them at -1)")
     a = ap.parse_args(argv)
     if not os.path.isfile(a.db):
         print(f"scheduler DB not found: {a.db}"); return 2
-    return run(a.db, a.apply, a.profile, a.groups.split(",") if a.groups else None, not a.no_merge, not a.no_dither, a.verbose, a.force, config=a.config, unused_dither=a.unused_dither, changes_only=a.changes_only)
+    return run(a.db, a.apply, a.profile, a.groups.split(",") if a.groups else None, not a.no_merge, not a.no_dither, a.verbose, a.force, config=a.config, unused_dither=a.unused_dither, changes_only=a.changes_only, sql_file=a.sql_file)
 
 
 if __name__ == "__main__":

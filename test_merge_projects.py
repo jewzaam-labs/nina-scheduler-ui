@@ -72,7 +72,7 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(q(p, "select count(*) from overrideexposureorderitem where targetid=9"), [(1,)])         # untouched lone target kept
         self.assertEqual(q(p, "select count(*) from ruleweight"), [(5,)])
         self.assertEqual(q(p, "select change_count from db_changes"), [(1,)])
-        self.assertEqual(len(os.listdir(os.path.join(os.path.dirname(p), "schedulerdb-backups"))), 1)
+        self.assertEqual(sorted(f.rsplit(".", 1)[1] for f in os.listdir(os.path.join(os.path.dirname(p), "schedulerdb-backups"))), ["sql", "sqlite"])   # backup + the SQL that was applied
 
     def test_dither_moves_to_templates_and_is_preserved(self):
         p = make(PAIR); before = mp.effective_dither(sqlite3.connect(p))
@@ -153,6 +153,23 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(q(p, "select ditherevery from exposuretemplate where Id=7"), [(-1,)]); self.assertIn("profile has no projects", text)
         rc, text = self.go(p, apply=True, unused_dither=6)
         self.assertEqual(q(p, "select ditherevery from exposuretemplate where Id=7"), [(6,)])
+
+    def test_dry_run_sql_replays_to_the_same_result_as_apply(self):
+        extra = "insert into exposuretemplate values (5,'P','L2','L',-1);"
+        a, b = make(PAIR + extra), make(PAIR + extra)
+        h = hashlib.sha256(open(a, "rb").read()).hexdigest()
+        out = []; mp.run(a, out=out.append)                                        # dry run: prints the SQL
+        text = chr(10).join(out); self.assertEqual(hashlib.sha256(open(a, "rb").read()).hexdigest(), h)
+        sql = text[text.index("BEGIN;"):]; self.assertTrue(sql.rstrip().endswith("COMMIT;"))
+        self.assertIn("-- merge: M1", sql)
+        c = sqlite3.connect(a); c.executescript(sql); c.close()                   # replay the printed SQL on the untouched copy
+        mp.run(b, apply=True, out=lambda *_: None)                                # versus the real apply on an identical copy
+        for t in ("project", "target", "exposureplan", "exposuretemplate", "ruleweight", "acquiredimage", "flathistory", "overrideexposureorderitem", "db_changes"):
+            self.assertEqual(q(a, f"select * from {t} order by 1"), q(b, f"select * from {t} order by 1"), t)
+
+    def test_squash_keeps_literals(self):
+        self.assertEqual(mp.squash("update  project\n   set name='a  b'  where Id=1"), "update project set name='a  b' where Id=1")
+        self.assertEqual(mp.squash("x='it''s  ok'  and"), "x='it''s  ok' and")
 
     def test_unknown_schema_refused(self):
         p = make(PAIR); c = sqlite3.connect(p); c.execute("pragma user_version=99"); c.close()
