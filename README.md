@@ -2,9 +2,9 @@
 
 Tkinter app (stdlib only, Python 3.8+) to manage NINA Target Scheduler targets by **exposure count** and **hide** them.
 
-    py app.py [--db PATH] [--config PATH] [--force]
+    py app.py [--config PATH] [--db PATH] [--nina-profiles PATH] [--force]
 
-Defaults: `%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite` and `%Dropbox%\Family Room\Astrophotography\Data\database-config.json` (profile names, filter order). The UI expects the merged layout (one project per target, see `merge_projects.py`).
+Locations and profile settings are in the config file (see Config below). The UI expects the merged layout (one project per target, see `merge_projects.py`).
 
 - Top grid = one summary row per target: **Active** checkbox, Prio, Progress (share of desired exposure time accepted; `n/a` with nothing desired, green `✓ 100%` when complete), Hours desired, Hours remaining. Untick Active to disable a target in the scheduler (`target.active=0`, nothing deleted; `project.state` is untouched). "show inactive" lists them again, greyed.
 - Select a target; the panel below has one row per filter (with its exposure length): Progress, Images (Desired, Remaining) and Hours (Desired, Remaining). **White boxes are editable** (Images > Desired, prefilled with 0 when there is no plan yet); everything else is calculated text. Numbers are right-justified. Enter moves to the next box; Enter in the grid starts at the first. Filters that cannot get a plan for this target are not listed.
@@ -20,6 +20,20 @@ Defaults: `%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite` and `%Dropbox
 - **Not in NINA** (unticked): active in the scheduler but absent from the folder; tick to make it inactive. Nothing is ever deleted.
 
 If no `.profile` file with that id is found (or its targets folder is missing) you are offered a folder picker for the `Targets` folder instead. Names are matched ignoring quote characters and case, and new names have quotes stripped, as your script did. Applying writes immediately (backup first, one transaction); save or discard pending count edits first. **Fill N missing guids** gives every row without a guid a new one (what the plugin's own migration did once at schema 22); backup first.
+
+## Config
+`%LocalAppData%\nina-scheduler-ui\config.json` (created with defaults on first start; `--config PATH` to use another; `--db` / `--nina-profiles` override for one run). Edit it in the app: **Settings...**.
+
+| key | default | meaning |
+|---|---|---|
+| `scheduler_db` | `%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite` | the plugin's database |
+| `nina_profiles_dir` | `%LocalAppData%\NINA\Profiles` | `*.profile` files: profile names and each profile's saved-targets folder |
+| `database_config` | your old `database-config.json` if found | optional: profile names, filter order, new-project defaults |
+| `backup_dir` / `backups_to_keep` | next to the DB / 20 | where and how many pre-write backups |
+| `states_shown` | `[0, 1]` | project states listed (0 draft, 1 active, 2 inactive, 3 closed) |
+| `profiles` | `{}` | per profile id: `enabled` (false = hidden from the drop-down and never synced), `name`, `targets_folder` (overrides the NINA profile's), `filter_order` ("L,R,G,B,O,S,H") |
+
+Profile label: config `name`, else the NINA profile's name, else `database-config.json`'s, else the id. `state.json` (same folder) holds sort order, window size and the last profile; it is not configuration.
 
 ## Keyboard
 - Click a target: the cursor stays in the list (no text cursor in the boxes). **Space** toggles Active. Up/Down move between targets.

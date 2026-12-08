@@ -6,6 +6,7 @@ import time
 import uuid
 from pathlib import Path
 
+from appconfig import nina_profiles
 from nina_targets import norm, split_panel
 
 KNOWN_USER_VERSIONS = {23}  # verified schema; anything else needs force=True
@@ -17,7 +18,7 @@ DEFAULT_STATES = (0, 1)     # draft, active; 2/3 are your processing stages
 
 
 class Store:
-    def __init__(self, db_path, config_path=None, force=False):
+    def __init__(self, db_path, config_path=None, force=False, settings=None):
         self.db_path = Path(db_path)
         if not self.db_path.is_file():  # sqlite would silently create an empty DB
             raise FileNotFoundError(f"scheduler DB not found: {self.db_path}")
@@ -26,6 +27,8 @@ class Store:
         v = self.conn.execute("pragma user_version").fetchone()[0]
         if v not in KNOWN_USER_VERSIONS and not force:
             raise RuntimeError(f"scheduler DB user_version {v} not verified (expected {sorted(KNOWN_USER_VERSIONS)})")
+        self.settings = settings   # AppConfig or None (tests)
+        self.nina = nina_profiles(settings["nina_profiles_dir"]) if settings else {}
         self.config, self.defaults = {}, {}
         if config_path and Path(config_path).is_file():
             with open(config_path, encoding="utf-8") as f:
@@ -34,24 +37,37 @@ class Store:
             self.defaults = cfg.get("scheduler", {})
 
     # ---- reading -------------------------------------------------------
+    def label(self, pid):
+        """Profile name: config override, else the NINA profile's name, else database-config.json's, else the id."""
+        over = self.settings.profile(pid).get("name") if self.settings else None
+        return over or self.nina.get(pid, {}).get("name") or self.config.get(pid, {}).get("profile_name") or pid
+
     def profiles(self):
-        """[(profile_id, label)] for profiles that have projects."""
+        """[(profile_id, label)] for enabled profiles that have projects, sorted by label."""
         ids = [r[0] for r in self.conn.execute("select distinct profileid from project order by 1")]
-        return [(i, self.config.get(i, {}).get("profile_name", i)) for i in sorted(ids, key=lambda i: self.config.get(i, {}).get("profile_name", i))]
+        ids = [i for i in ids if not self.settings or self.settings.enabled(i)]
+        return sorted(((i, self.label(i)) for i in ids), key=lambda x: x[1].casefold())
+
+    def all_profiles(self):
+        """Every profile id known to the scheduler DB or NINA: [(id, label, in_db, in_nina)], enabled or not."""
+        db = {r[0] for r in self.conn.execute("select profileid from project union select profileid from exposuretemplate")}
+        return sorted(((i, self.label(i), i in db, i in self.nina) for i in db | set(self.nina)), key=lambda x: x[1].casefold())
 
     def filters(self, profile_id):
         """Filter names in display order (config filter_order, else template order)."""
         names = [r[0] for r in self.conn.execute(
             "select name from exposuretemplate where profileid=? order by id", (profile_id,))]
-        order = self.config.get(profile_id, {}).get("filter_order", "").split(",")
+        over = self.settings.profile(profile_id).get("filter_order") if self.settings else None
+        order = (over or self.config.get(profile_id, {}).get("filter_order", "")).split(",")
         return sorted(names, key=lambda n: order.index(n) if n in order else len(order))
 
     def exposures(self, profile_id):
         return {r[0]: r[1] for r in self.conn.execute(
             "select name, defaultexposure from exposuretemplate where profileid=?", (profile_id,))}
 
-    def rows(self, profile_id, states=DEFAULT_STATES, show_hidden=False):
+    def rows(self, profile_id, states=None, show_hidden=False):
         """One row per target name: dict(name, hidden, priority, cells={filter: (desired, accepted, exposure_s) or None})."""
+        states = tuple(states or (self.settings["states_shown"] if self.settings else DEFAULT_STATES))
         q = f"""select p.name pname, p.priority, p.state, t.id tid, t.name tname, t.active,
                    et.name fname, ep.desired, ep.accepted, et.defaultexposure
                 from project p join target t on t.projectid=p.id
@@ -231,10 +247,11 @@ class Store:
         return n
 
     def backup(self):
-        d = self.db_path.parent / "schedulerdb-ui-backups"
-        d.mkdir(exist_ok=True)
+        d = self.settings.backup_dir(self.db_path) if self.settings else self.db_path.parent / "schedulerdb-ui-backups"
+        d.mkdir(parents=True, exist_ok=True)
         dest = d / f"{self.db_path.stem}-{time.strftime('%Y%m%d-%H%M%S')}.sqlite"
         shutil.copy2(self.db_path, dest)
-        for old in sorted(d.glob("*.sqlite"))[:-20]:  # keep the last 20
+        keep = int(self.settings["backups_to_keep"]) if self.settings else 20
+        for old in sorted(d.glob("*.sqlite"))[:-keep] if keep > 0 else []:
             old.unlink()
         return dest
