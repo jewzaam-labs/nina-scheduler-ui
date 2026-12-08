@@ -28,3 +28,12 @@ If no `.profile` file with that id is found (or its targets folder is missing) y
 - Every column header sorts (click again to reverse). Sort, profile, filters and window size are remembered in `%LocalAppData%\nina-scheduler-ui\state.json` (`--state PATH` overrides). Closing with unsaved changes asks first. A target whose Active state you just changed stays listed (inactive or active, whatever the *show inactive* setting) until you Save, so Space can undo it.
 
 Screenshots: `docs/`. Tests: `py -m unittest test_store`.
+
+## merge_projects.py (host script)
+Standalone, stdlib only. Merges `Name+LRGB` / `Name+SHO` (any group suffix used by 3+ projects in a profile) into one project per target and gives every exposure template an explicit *Dither After Every* (taken from the projects that use it, so the effective dither is preserved; majority wins and conflicts are listed). Dry run by default.
+
+    py merge_projects.py                       # dry run on %LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite
+    py merge_projects.py --apply               # backup to schedulerdb-backups\, then one transaction
+    py merge_projects.py --db PATH --profile ID --config database-config.json --unused-dither N --no-merge --no-dither --verbose
+
+Before committing it checks: no orphans, unique project names, same plan count, integrity, and that no plan dithers differently than before except conflict losers; otherwise it rolls back. Rules for the merged project are in the script's header. Tests: `py -m unittest test_merge_projects`.

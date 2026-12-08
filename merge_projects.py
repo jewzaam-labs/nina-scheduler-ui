@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""Merge per-filter-group scheduler projects (Name+LRGB, Name+SHO, ...) into ONE project per target, and move
+dithering to the exposure templates ("Dither After Every") so the project split is no longer needed for it.
+
+Standalone, stdlib only, safe by default:
+  py merge_projects.py                 dry run against %LocalAppData%\\NINA\\SchedulerPlugin\\schedulerdb.sqlite (nothing written)
+  py merge_projects.py --apply         backup, then write everything in ONE transaction
+  py merge_projects.py --db PATH --profile NAME_OR_ID --groups LRGB,SHO --no-merge --no-dither --verbose
+
+What it does, per profile:
+ 1. Dither: every exposure template whose "Dither After Every" is -1 (= use the project) gets an explicit value, the one its
+    projects use today (majority vote over the projects whose plans use that template). Templates that already have a
+    value are left alone (the plugin already prefers them). The effective dither of every exposure plan is checked before/after.
+ 2. Merge: projects named "<base>+<group>" (group = a suffix used by 3+ projects in the profile, or --groups) are folded
+    into one project named "<base>": targets are moved (same-named targets are joined and their exposure plans moved),
+    the survivor is the project with the most exposure plans, the others and their rule weights are deleted.
+    Lone "<base>+<group>" projects are just renamed to "<base>".
+Rules for the merged project: state = Active if any member WITH plans is Active, else the highest state among members with
+plans (else the survivor's); priority = highest; mosaic flag = any; every other setting = the survivor's. Target `active` = any.
+Override-exposure-order and filter-cadence rows of touched targets are deleted (their positions refer to the plan list).
+Afterwards the database is checked (orphans, duplicate names, plan counts, effective dither) before anything is committed.
+"""
+import argparse
+import collections
+import os
+import shutil
+import sqlite3
+import sys
+import time
+
+KNOWN_USER_VERSIONS = {23}
+DEFAULT_DB = os.path.join(os.environ.get("LOCALAPPDATA", ""), "NINA", "SchedulerPlugin", "schedulerdb.sqlite")
+ACTIVE = 1
+
+
+def norm(s):
+    return s.casefold().strip()
+
+
+def split_group(name, groups):
+    """'Foo+LRGB' -> ('Foo', 'LRGB') when LRGB is a group; otherwise (name, None)."""
+    if "+" in name:
+        base, g = name.rsplit("+", 1)
+        if g in groups:
+            return base, g
+    return name, None
+
+
+def infer_groups(conn, profile_id, forced):
+    if forced:
+        return set(forced)
+    c = collections.Counter(n.rsplit("+", 1)[-1] for (n,) in conn.execute("select name from project where profileid=?", (profile_id,)) if "+" in n)
+    return {g for g, k in c.items() if k >= 3}
+
+
+def effective_dither(conn):
+    """{plan id: dither actually used} = template value unless -1, else the plan's project value."""
+    return {r[0]: (r[1] if r[1] is not None and r[1] != -1 else r[2]) for r in conn.execute(
+        """select ep.Id, et.ditherevery, p.ditherevery from exposureplan ep join exposuretemplate et on et.Id=ep.exposureTemplateId
+           join target t on t.Id=ep.targetid join project p on p.Id=t.projectid""")}
+
+
+def pick_dither(votes):
+    """Majority value; on a tie prefer the smallest positive (dithers more often) over 0 (off)."""
+    top = max(votes.values())
+    tied = sorted(v for v, n in votes.items() if n == top)
+    return next((v for v in tied if v > 0), tied[0])
+
+
+def dither_to_templates(conn, profile_id, log, label, unused=None):
+    votes = collections.defaultdict(collections.Counter)
+    who = collections.defaultdict(list)
+    for tid, d, pname in conn.execute("""select distinct et.Id, p.ditherevery, p.name from exposureplan ep join exposuretemplate et on et.Id=ep.exposureTemplateId
+            join target t on t.Id=ep.targetid join project p on p.Id=t.projectid where p.profileid=? and et.profileid=?""", (profile_id, profile_id)):
+        votes[tid][d] += 1
+        who[(tid, d)].append(pname)
+    overall = collections.Counter()
+    for v in votes.values(): overall.update(v)
+    out = 0
+    for tid, name, cur in conn.execute("select Id, name, ditherevery from exposuretemplate where profileid=?", (profile_id,)).fetchall():
+        if cur is not None and cur != -1:
+            continue
+        if tid in votes:
+            val = pick_dither(votes[tid])
+            if len(votes[tid]) > 1:
+                dissent = {d: n for d, n in votes[tid].items() if d != val}
+                log["dither_conflict_plans_allowed"] += conn.execute("""select count(*) from exposureplan ep join target t on t.Id=ep.targetid
+                    join project p on p.Id=t.projectid where ep.exposureTemplateId=? and p.ditherevery<>?""", (tid, val)).fetchone()[0]
+                names = sorted({p for (t_, d), ps in who.items() if t_ == tid and d != val for p in ps})
+                log["dither_conflicts"].append(f"  {label}: template {name}: projects use {dict(votes[tid])}, chose {val}; these change: "
+                                               + ", ".join(names[:8]) + (f" (+{len(names) - 8} more)" if len(names) > 8 else ""))
+        elif unused is not None:
+            val = unused
+        else:
+            log["unresolved"].append(f"  {label}: template {name} (no plans use it, left at -1)")
+            continue
+        conn.execute("update exposuretemplate set ditherevery=? where Id=?", (val, tid))
+        log["dither_set"].append(f"  {label}: template {name}: -1 -> {val}")
+        out += 1
+    return out
+
+
+def merge_profile(conn, profile_id, groups, log, verbose):
+    sets = collections.defaultdict(list)
+    for r in conn.execute("select * from project where profileid=? order by Id", (profile_id,)):
+        base, g = split_group(r["name"], groups)
+        sets[base].append(r)
+    plan_counts = {r[0]: r[1] for r in conn.execute(
+        "select t.projectid, count(*) from exposureplan ep join target t on t.Id=ep.targetid group by 1")}
+    for base, members in sets.items():
+        if len(members) == 1 and members[0]["name"] == base:
+            continue                                   # nothing to do
+        members.sort(key=lambda r: (-plan_counts.get(r["Id"], 0), r["Id"]))
+        surv, others = members[0], members[1:]
+        sid = surv["Id"]
+        log["sets"] += 1
+        # --- state / priority / mosaic -------------------------------------------------
+        withplans = [m for m in members if plan_counts.get(m["Id"], 0) > 0]
+        states = [m["state"] for m in withplans]
+        state = ACTIVE if ACTIVE in states else (max(states) if states else surv["state"])
+        if len({m["state"] for m in members}) > 1: log["state_mixed"] += 1
+        prio = max(m["priority"] or 0 for m in members)
+        mosaic = max(m["isMosaic"] or 0 for m in members)
+        for o in others:
+            for col in ("minimumtime", "minimumaltitude", "maximumAltitude", "meridianwindow", "filterswitchfrequency", "usecustomhorizon", "horizonoffset", "enablegrader", "smartexposureorder"):
+                if col in surv.keys() and surv[col] != o[col]:
+                    log["notes"].append(f"  {base}: {col} differs ({surv['name']}={surv[col]} vs {o['name']}={o[col]}); kept {surv[col]}")
+        # --- targets ---------------------------------------------------------------------
+        by_name = {t["name"]: t for t in conn.execute("select * from target where projectid=?", (sid,))}
+        touched = [t["Id"] for t in by_name.values()]
+        for o in others:
+            for t in conn.execute("select * from target where projectid=? order by Id", (o["Id"],)).fetchall():
+                s = by_name.get(t["name"])
+                if s is None:
+                    conn.execute("update target set projectid=? where Id=?", (sid, t["Id"]))
+                    by_name[t["name"]] = t; touched.append(t["Id"]); log["targets_moved"] += 1
+                    continue
+                if any(abs((s[k] or 0) - (t[k] or 0)) > 1e-6 for k in ("ra", "dec", "rotation")):
+                    log["notes"].append(f"  {base}/{t['name']}: coordinates differ between groups; kept the survivor's")
+                if t["active"] and not s["active"]:
+                    conn.execute("update target set active=1 where Id=?", (s["Id"],))
+                for ep in conn.execute("select * from exposureplan where targetid=?", (t["Id"],)).fetchall():
+                    clash = conn.execute("select * from exposureplan where targetid=? and exposureTemplateId=?", (s["Id"], ep["exposureTemplateId"])).fetchone()
+                    if clash is None:
+                        conn.execute("update exposureplan set targetid=? where Id=?", (s["Id"], ep["Id"]))
+                    elif not (ep["desired"] or ep["acquired"] or ep["accepted"]):
+                        conn.execute("delete from exposureplan where Id=?", (ep["Id"],)); log["empty_plans_dropped"] += 1
+                    elif not (clash["desired"] or clash["acquired"] or clash["accepted"]):
+                        conn.execute("delete from exposureplan where Id=?", (clash["Id"],))
+                        conn.execute("update exposureplan set targetid=? where Id=?", (s["Id"], ep["Id"])); log["empty_plans_dropped"] += 1
+                    else:
+                        raise RuntimeError(f"{base}/{t['name']}: both groups have a non-empty plan for the same template "
+                                           f"({ep['Id']} and {clash['Id']}); resolve by hand")
+                for tbl in ("acquiredimage", "flathistory"):
+                    conn.execute(f"update {tbl} set targetId=? where targetId=?", (s["Id"], t["Id"]))
+                touched.append(t["Id"])
+                conn.execute("delete from target where Id=?", (t["Id"],)); log["targets_joined"] += 1
+            conn.execute("update acquiredimage set projectId=? where projectId=?", (sid, o["Id"]))
+            conn.execute("delete from ruleweight where projectid=?", (o["Id"],))
+            conn.execute("delete from project where Id=?", (o["Id"],)); log["projects_deleted"] += 1
+        for tbl in ("overrideexposureorderitem", "filtercadenceitem") if others else ():   # a plain rename leaves plan lists alone
+            n = conn.execute(f"delete from {tbl} where targetid in ({','.join('?' * len(touched))})", touched).rowcount if touched else 0
+            log["order_rows_deleted"] += max(n, 0)
+        conn.execute("update project set name=?, state=?, priority=?, isMosaic=? where Id=?", (base, state, prio, mosaic, sid))
+        if verbose: log["verbose"].append(f"  {base}: kept '{surv['name']}', merged {[o['name'] for o in others]} state->{state}")
+
+
+def verify(conn, pre_plans, pre_effective, log):
+    problems = []
+    q = lambda s: conn.execute(s).fetchone()[0]
+    if q("select count(*) from target t where not exists (select 1 from project p where p.Id=t.projectid)"): problems.append("targets without a project")
+    if q("select count(*) from exposureplan ep where not exists (select 1 from target t where t.Id=ep.targetid)"): problems.append("exposure plans without a target")
+    if q("select count(*) from ruleweight r where not exists (select 1 from project p where p.Id=r.projectid)"): problems.append("rule weights without a project")
+    if q("select count(*) from (select profileid, name from project group by 1,2 having count(*)>1)"): problems.append("duplicate project names in a profile")
+    if q("select count(*) from project p where not exists (select 1 from target t where t.projectid=p.Id)"): log["notes"].append("  some projects have no targets (existed before or emptied)")
+    if q("pragma integrity_check") != "ok": problems.append("integrity_check failed")
+    if q("select count(*) from exposureplan") != pre_plans - log["empty_plans_dropped"]: problems.append("exposure plan count changed unexpectedly")
+    post = effective_dither(conn)
+    changed = [i for i, d in pre_effective.items() if i in post and post[i] != d]
+    log["effective_dither_changed"] = len(changed)
+    if len(changed) > log["dither_conflict_plans_allowed"]:
+        problems.append(f"{len(changed)} plans would dither differently than before (only conflict losers are expected)")
+    return problems
+
+
+def profile_names(config):
+    try:
+        import json
+        with open(config, encoding="utf-8") as f:
+            return {p["profile_id"]: p["profile_name"] for p in json.load(f)["profiles"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=True, verbose=False, force=False, out=print, config=None, unused_dither=None):
+    v = conn.execute("pragma user_version").fetchone()[0]
+    if v not in KNOWN_USER_VERSIONS and not force:
+        out(f"scheduler DB user_version {v} is not one this script was verified against ({sorted(KNOWN_USER_VERSIONS)}); use --force to override")
+        return 2
+    log = collections.defaultdict(int)
+    for k in ("dither_set", "dither_conflicts", "notes", "verbose", "unresolved", "profiles"): log[k] = []
+    names = profile_names(config) if config else {}
+    profiles = [r[0] for r in conn.execute("select distinct profileid from project order by 1")]
+    if profile:
+        profiles = [p for p in profiles if p == profile]
+        if not profiles:
+            out(f"no profile with id {profile}"); return 2
+    pre_plans = conn.execute("select count(*) from exposureplan").fetchone()[0]
+    pre_eff = effective_dither(conn)
+    pre_proj = conn.execute("select count(*) from project").fetchone()[0]
+    start = conn.total_changes
+    backup = None
+    try:
+        if apply:  # consistent pre-image of the untouched file, before anything is changed
+            bdir = os.path.join(os.path.dirname(os.path.abspath(db)), "schedulerdb-backups")
+            os.makedirs(bdir, exist_ok=True)
+            backup = os.path.join(bdir, f"schedulerdb-before-merge-{time.strftime('%Y%m%d-%H%M%S')}.sqlite")
+            dst = sqlite3.connect(backup); conn.backup(dst); dst.close()
+            out(f"backup: {backup}")
+        conn.execute("begin")
+        for pid in profiles:
+            label = names.get(pid, pid[:8])
+            log["profiles"].append((label, conn.execute("select count(*) from project where profileid=?", (pid,)).fetchone()[0]))
+            if dither: dither_to_templates(conn, pid, log, label, unused_dither)
+        if merge:
+            for pid in profiles:
+                merge_profile(conn, pid, infer_groups(conn, pid, groups), log, verbose)
+        problems = verify(conn, pre_plans, pre_eff, log)
+        post_proj = conn.execute("select count(*) from project").fetchone()[0]
+        log["profiles"] = [(l, b, conn.execute("select count(*) from project where profileid=?", (pid,)).fetchone()[0]) for (l, b), pid in zip(log["profiles"], profiles)]
+        if conn.total_changes > start:
+            conn.execute("create table if not exists db_changes (id integer primary key, change_count integer default 0)")
+            conn.execute("insert into db_changes (id, change_count) values (1, 1) on conflict (id) do update set change_count = change_count + 1")
+        if problems:
+            conn.rollback()
+            out("ABORTED, nothing written. Problems found:"); [out("  - " + p) for p in problems]
+            return 3
+        if apply:
+            conn.commit()
+        else:
+            conn.rollback()
+    except Exception as e:
+        conn.rollback()
+        out(f"ABORTED, nothing written: {e}")
+        return 3
+    # report
+    out(f"{'APPLIED' if apply else 'DRY RUN (nothing written)'}: {db}")
+    out(f"  projects {pre_proj} -> {post_proj}   ({log['sets']} sets merged/renamed, {log['projects_deleted']} projects removed, "
+        f"{log['targets_joined']} duplicate targets joined, {log['targets_moved']} targets moved)")
+    out(f"  mixed project states resolved: {log['state_mixed']}; empty duplicate plans dropped: {log['empty_plans_dropped']}; "
+        f"override/cadence rows removed: {log['order_rows_deleted']}")
+    for l, b, a_ in log["profiles"]: out(f"    {l}: projects {b} -> {a_}")
+    out(f"  exposure templates given an explicit dither: {len(log['dither_set'])}")
+    for l in log["dither_set"]: out(l)
+    if log["unresolved"]:
+        out(f"  templates still at -1 (unused, so no effect today; set them in the plugin or pass --unused-dither N): {len(log['unresolved'])}")
+        for l in log["unresolved"]: out(l)
+    if log["dither_conflicts"]:
+        out("  DITHER CONFLICTS (projects of one filter used different values; majority chosen, minority plans will change):")
+        for l in log["dither_conflicts"]: out(l)
+    out(f"  plans whose effective dither differs from before: {log['effective_dither_changed']}")
+    for l in log["notes"][:40]: out(l)
+    if len(log["notes"]) > 40: out(f"  ... {len(log['notes']) - 40} more notes")
+    for l in log["verbose"]: out(l)
+    return 0
+
+
+def run(db, *a, **kw):
+    conn = sqlite3.connect(db, timeout=15)
+    conn.row_factory = sqlite3.Row
+    try:
+        return _run(conn, db, *a, **kw)
+    finally:
+        conn.close()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--db", default=DEFAULT_DB)
+    ap.add_argument("--apply", action="store_true", help="write the changes (default is a dry run)")
+    ap.add_argument("--profile", help="only this NINA profile id")
+    ap.add_argument("--groups", help="comma separated group suffixes (default: suffixes used by 3+ projects per profile)")
+    ap.add_argument("--no-merge", action="store_true"); ap.add_argument("--no-dither", action="store_true")
+    ap.add_argument("--verbose", action="store_true"); ap.add_argument("--force", action="store_true")
+    ap.add_argument("--config", default=os.path.expandvars(r"%Dropbox%\Family Room\Astrophotography\Data\database-config.json"),
+                    help="database-config.json, only used to print profile names")
+    ap.add_argument("--unused-dither", type=int, help="dither value for templates no exposure plan uses (default: leave them at -1)")
+    a = ap.parse_args(argv)
+    if not os.path.isfile(a.db):
+        print(f"scheduler DB not found: {a.db}"); return 2
+    return run(a.db, a.apply, a.profile, a.groups.split(",") if a.groups else None, not a.no_merge, not a.no_dither, a.verbose, a.force, config=a.config, unused_dither=a.unused_dither)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
