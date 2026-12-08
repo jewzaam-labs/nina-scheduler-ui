@@ -8,8 +8,9 @@ import store as st
 
 DEFAULT_DB = os.path.expandvars(r"%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite")
 DEFAULT_CONFIG = os.path.expandvars(r"%Dropbox%\Family Room\Astrophotography\Data\database-config.json")
-FIXED = {"hidden": "Hidden", "name": "Target", "prio": "Prio", "done": "Done", "hours": "Hours"}
-HELP = ("Double-click a number to set how many subs you want. Select a target to see accepted counts below. "
+COLS = {"hidden": ("Hidden", 60), "name": ("Target", 300), "prio": ("Prio", 55), "want": ("Subs wanted", 90), "acc": ("Accepted", 80),
+        "done": ("Done", 65), "hours": ("Hours wanted", 95), "left": ("Hours left", 85)}
+HELP = ("Select a target; set how many subs you want per filter in the panel below (double-click, or Enter to start). "
         "Hide: click the Hidden column or press space. Save writes to the DB.")
 
 
@@ -17,7 +18,7 @@ class App(tk.Tk):
     def __init__(self, store):
         super().__init__()
         self.title("Scheduler targets")
-        self.geometry("1300x760")
+        self.geometry("1100x800")
         self.store = store
         self.pending = {}   # target name -> {"hidden": bool, "counts": {filter: count}}
         self.rows, self.filters, self.profile_id = [], [], None
@@ -38,20 +39,20 @@ class App(tk.Tk):
 
         pw = ttk.PanedWindow(self, orient="vertical"); pw.pack(fill="both", expand=True, padx=6)
         self.tree = ttk.Treeview(pw, show="headings", selectmode="extended")
-        pw.add(self.tree, weight=3)
+        pw.add(self.tree, weight=2)
         self.tree.tag_configure("odd", background="#f3f6fa")
         self.tree.tag_configure("edited", background="#fff2b3")
         self.tree.tag_configure("hidden", foreground="#8a8a8a")
-        self.tree.bind("<Double-1>", self.on_double)
         self.tree.bind("<space>", lambda e: self.toggle_hidden())
         self.tree.bind("<Button-1>", self.on_click, add="+")
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_detail())
+        self.tree.bind("<Return>", lambda e: self.edit_first_filter())
 
-        box = ttk.LabelFrame(pw, text="Selected target"); pw.add(box, weight=1)
+        self.box = box = ttk.LabelFrame(pw, text="Selected target"); pw.add(box, weight=3)
         self.detail = ttk.Treeview(box, show="headings", height=8, selectmode="browse",
-                                   columns=("tpl", "want", "exp", "acc", "left"))
-        for c, t, w in (("tpl", "Filter", 140), ("want", "Subs wanted", 100), ("exp", "Exposure (s)", 100),
-                        ("acc", "Accepted", 90), ("left", "Still needed", 100)):
+                                   columns=("tpl", "want", "exp", "acc", "left", "done", "hours"))
+        for c, t, w in (("tpl", "Filter", 160), ("want", "Subs wanted", 110), ("exp", "Exposure (s)", 100), ("acc", "Accepted", 100),
+                        ("left", "Still needed", 100), ("done", "Done", 80), ("hours", "Hours wanted", 110)):
             self.detail.heading(c, text=t); self.detail.column(c, width=w, anchor="w" if c == "tpl" else "center")
         self.detail.pack(fill="both", expand=True, padx=4, pady=4)
         self.detail.bind("<Double-1>", self.on_detail_double)
@@ -78,12 +79,15 @@ class App(tk.Tk):
         if not ch: self.pending.pop(name)
 
     def totals(self, r):
-        want = got = hours = 0.0
+        """dict: want/acc subs, wanted/left hours, done % string - pending edits applied."""
+        t = {"want": 0, "acc": 0, "secs": 0.0, "got": 0.0}
         for f in self.filters:
             d, a, e = self.cell(r, f)
             e = e or 0
-            want += d * e; got += min(a, d) * e; hours += d * e / 3600
-        return hours, (f"{100 * got / want:.0f}%" if want else "")
+            t["want"] += d; t["acc"] += a; t["secs"] += d * e; t["got"] += min(a, d) * e
+        t["hours"], t["left"] = t["secs"] / 3600, (t["secs"] - t["got"]) / 3600
+        t["done"] = f"{100 * t['got'] / t['secs']:.0f}%" if t["secs"] else ""
+        return t
 
     # ---- profile / grid --------------------------------------------------
     def switch_profile(self):
@@ -100,14 +104,12 @@ class App(tk.Tk):
         if reload or not self.rows:
             self.rows = self.store.rows(self.profile_id, show_hidden=True)
         keep = self.tree.selection()
-        cols = ["hidden", "name", "prio"] + self.filters + ["done", "hours"]
+        cols = list(COLS)
         self.tree["columns"] = cols
         for c in cols:
-            label = FIXED.get(c) or f"{c} {self.exp.get(c, 0):g}s"
-            if c == self.sort_key: label += " ▼" if self.sort_rev else " ▲"
+            label = COLS[c][0] + ((" \u25bc" if self.sort_rev else " \u25b2") if c == self.sort_key else "")
             self.tree.heading(c, text=label, command=lambda c=c: self.sort_by(c))
-            self.tree.column(c, width={"name": 280}.get(c, 55 if c in ("hidden", "prio") else 72),
-                             anchor="w" if c == "name" else "center", stretch=c == "name")
+            self.tree.column(c, width=COLS[c][1], anchor="w" if c == "name" else "center", stretch=c == "name")
         self.tree.delete(*self.tree.get_children())
         q = self.search.get().lower()
         for r in sorted(self.rows, key=self.sort_value, reverse=self.sort_rev):
@@ -115,11 +117,11 @@ class App(tk.Tk):
             hidden = ch.get("hidden", r["hidden"])
             if (hidden and not self.show_hidden.get()) or q not in r["name"].lower(): continue
             if self.plans_only.get() and not (r["cells"] or ch.get("counts")): continue
-            cells = [str(self.cell(r, f)[0]) if (f in r["cells"] or self.cell(r, f)[0]) else "" for f in self.filters]
-            hours, done = self.totals(r)
+            t = self.totals(r)
             tags = (("edited",) if ch else ()) + (("hidden",) if hidden else ()) + (("odd",) if not ch and len(self.tree.get_children()) % 2 else ())
             self.tree.insert("", "end", iid=r["name"], tags=tags,
-                             values=["hidden" if hidden else "", r["name"], r["priority"], *cells, done, f"{hours:.1f}"])
+                             values=["hidden" if hidden else "", r["name"], r["priority"], t["want"] or "", t["acc"] if r["cells"] else "",
+                                     t["done"], f"{t['hours']:.1f}" if t["want"] else "", f"{t['left']:.1f}" if t["want"] else ""])
         keep = [k for k in keep if self.tree.exists(k)]
         if keep: self.tree.selection_set(keep)
         self.show_detail()
@@ -132,9 +134,9 @@ class App(tk.Tk):
         if k == "name": return r["name"].lower()
         if k == "prio": return r["priority"]
         if k == "hidden": return ch.get("hidden", r["hidden"])
-        if k == "hours": return self.totals(r)[0]
-        if k == "done": return float(self.totals(r)[1].rstrip("%") or -1)
-        return self.cell(r, k)[0]
+        t = self.totals(r)
+        if k == "done": return float(t["done"].rstrip("%") or -1)
+        return t[k]
 
     def sort_by(self, c):
         self.sort_rev = (not self.sort_rev) if c == self.sort_key else c != "name"
@@ -174,40 +176,44 @@ class App(tk.Tk):
         e.bind("<Return>", lambda ev: done(True, True)); e.bind("<Escape>", lambda ev: done(False))
         e.bind("<FocusOut>", lambda ev: done(True))
 
-    def on_double(self, ev):
-        iid, col = self.tree.identify_row(ev.y), self.tree.identify_column(ev.x)
-        idx = int(col[1:]) - 4  # columns: hidden, name, prio, filters...
-        if iid and 0 <= idx < len(self.filters): self.edit_count(iid, idx)
-
-    def edit_count(self, iid, idx):
-        f = self.filters[idx]
-        def commit(text):
-            if not text.isdigit(): raise ValueError(f"'{text}' is not a whole number (0 or more)")
-            self.put(iid, f, int(text)); self.refresh()
-        def nxt():
-            kids = self.tree.get_children(); i = kids.index(iid) + 1 if iid in kids else len(kids)
-            if i < len(kids): self.edit_count(kids[i], idx)
-        self.entry_over(self.tree, iid, f"#{idx + 4}", str(self.cell(self.row(iid), f)[0]), commit, nxt)
-
     # ---- detail panel ----------------------------------------------------
     def show_detail(self):
         self.detail.delete(*self.detail.get_children())
         sel = self.tree.selection()
-        if not sel or sel[0] not in {r["name"] for r in self.rows}: return
+        if not sel or sel[0] not in {r["name"] for r in self.rows}:
+            self.box.config(text="Selected target (select one above)"); return
         r = self.row(sel[0])
+        self.box.config(text=f"Selected target: {r['name']}")
         for f in self.filters:
             d, a, e = self.cell(r, f)
-            if f not in r["cells"] and not d: continue
-            self.detail.insert("", "end", iid=f, values=(f, d, f"{e:g}" if e else "", a, max(d - a, 0)))
+            if f not in r["cells"]:  # no plan yet: offer the row only if a plan could be created
+                try: self.store.plan_target(self.profile_id, r["name"], f)
+                except ValueError: continue
+            has = f in r["cells"] or d
+            self.detail.insert("", "end", iid=f, values=(
+                f, d if has else "", f"{e:g}" if e else "", a if f in r["cells"] else "", max(d - a, 0) if has else "",
+                f"{100 * min(a, d) / d:.0f}%" if d else "", f"{d * (e or 0) / 3600:.1f}" if d else ""))
 
-    def on_detail_double(self, ev):
-        sel, iid, col = self.tree.selection(), self.detail.identify_row(ev.y), self.detail.identify_column(ev.x)
-        if not sel or not iid or col != "#2": return
+    def edit_first_filter(self):
+        kids = self.detail.get_children()
+        if kids: self.edit_filter(kids[0])
+
+    def edit_filter(self, f):
+        sel = self.tree.selection()
+        if not sel: return
         name = sel[0]
         def commit(text):
             if not text.isdigit(): raise ValueError(f"'{text}' is not a whole number (0 or more)")
-            self.put(name, iid, int(text)); self.refresh()
-        self.entry_over(self.detail, iid, col, str(self.cell(self.row(name), iid)[0]), commit)
+            self.put(name, f, int(text)); self.refresh()
+        def nxt():  # refresh rebuilt the rows; continue with the next filter
+            kids = list(self.detail.get_children())
+            if f in kids and kids.index(f) + 1 < len(kids): self.edit_filter(kids[kids.index(f) + 1])
+        cur = self.cell(self.row(name), f)[0]
+        self.entry_over(self.detail, f, "#2", str(cur) if (f in self.row(name)["cells"] or cur) else "", commit, nxt)
+
+    def on_detail_double(self, ev):
+        iid = self.detail.identify_row(ev.y)
+        if iid and self.detail.identify_column(ev.x) == "#2": self.edit_filter(iid)
 
     # ---- save ------------------------------------------------------------
     def discard(self): self.pending = {}; self.refresh()
