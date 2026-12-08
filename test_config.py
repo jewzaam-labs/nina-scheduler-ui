@@ -37,35 +37,22 @@ class ConfigTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.path))
         self.assertTrue(c["scheduler_db"].endswith(os.path.join("NINA", "SchedulerPlugin", "schedulerdb.sqlite")))
         self.assertTrue(c["nina_profiles_dir"].endswith(os.path.join("NINA", "Profiles")))
-        self.assertEqual((c["backups_to_keep"], c["states_shown"], c["profiles"]), (20, [0, 1], {}))
+        self.assertEqual(c["profiles"], {})
+        self.assertEqual(sorted(json.load(open(self.path))), ["nina_profiles_dir", "profiles", "scheduler_db"])   # nothing else is configurable
 
     def test_round_trip_and_partial_file(self):
-        c = self.cfg(); c.set_profile("A", enabled=False, name="X"); c.save()
+        c = self.cfg(); c.set_enabled("A", False); c.save()
         c2 = appconfig.AppConfig.load(self.path)
         self.assertFalse(c2.enabled("A")); self.assertTrue(c2.enabled("B"))
-        open(self.path, "w").write(json.dumps({"backups_to_keep": 3}))             # a hand-written file only needs the keys it changes
-        c3 = appconfig.AppConfig.load(self.path); self.assertEqual((c3["backups_to_keep"], c3["states_shown"]), (3, [0, 1]))
+        open(self.path, "w").write(json.dumps({"scheduler_db": "x"}))             # a hand-written file only needs the keys it changes
+        c3 = appconfig.AppConfig.load(self.path); self.assertEqual(c3["scheduler_db"], "x"); self.assertEqual(c3["profiles"], {})
 
     def test_profiles_enabled_and_labels(self):
         c = self.cfg(); s = Store(self.db, settings=c)
         self.assertEqual(s.profiles(), [("B", "B"), ("A", "Rig A")])               # sorted by label; NINA name, else the id
-        c.set_profile("B", name="Rig B"); c.set_profile("A", enabled=False)
-        self.assertEqual(s.profiles(), [("B", "Rig B")])                           # disabled profiles vanish from the list
+        c.set_enabled("A", False)
+        self.assertEqual(s.profiles(), [("B", "B")])                               # disabled profiles vanish from the list
         self.assertEqual(sorted((i, d, n) for i, _, d, n in s.all_profiles()), [("A", True, True), ("B", True, False), ("C", True, False), ("D", False, True)])
-
-    def test_states_shown_and_filter_order(self):
-        s = Store(self.db, settings=self.cfg())
-        self.assertEqual([r["name"] for r in s.rows("A")], ["M1"])
-        s2 = Store(self.db, settings=self.cfg(states_shown=[0, 1, 3]))
-        self.assertEqual(sorted(r["name"] for r in s2.rows("A")), ["M1", "M3"])
-        c = self.cfg(); c.set_profile("A", filter_order="R,L")
-        self.assertEqual(Store(self.db, settings=c).filters("A"), ["L"])
-
-    def test_backup_dir_and_keep(self):
-        c = self.cfg(backup_dir=os.path.join(self.d, "bk"), backups_to_keep=2); s = Store(self.db, settings=c)
-        for _ in range(4):
-            s.backup(); import time; time.sleep(1.1)
-        self.assertEqual(len(os.listdir(os.path.join(self.d, "bk"))), 2)
 
 
 if __name__ == "__main__":

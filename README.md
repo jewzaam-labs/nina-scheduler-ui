@@ -28,12 +28,9 @@ If no `.profile` file with that id is found (or its targets folder is missing) y
 |---|---|---|
 | `scheduler_db` | `%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite` | the plugin's database |
 | `nina_profiles_dir` | `%LocalAppData%\NINA\Profiles` | `*.profile` files: profile names and each profile's saved-targets folder |
-| `database_config` | your old `database-config.json` if found | optional: profile names, filter order, new-project defaults |
-| `backup_dir` / `backups_to_keep` | next to the DB / 20 | where and how many pre-write backups |
-| `states_shown` | `[0, 1]` | project states listed (0 draft, 1 active, 2 inactive, 3 closed) |
-| `profiles` | `{}` | per profile id: `enabled` (false = hidden from the drop-down and never synced), `name`, `targets_folder` (overrides the NINA profile's), `filter_order` ("L,R,G,B,O,S,H") |
+| `profiles` | `{}` | per profile id `{"enabled": false}` hides the profile from the drop-down and disables syncing it; unlisted profiles are on |
 
-Profile label: config `name`, else the NINA profile's name, else `database-config.json`'s, else the id. `state.json` (same folder) holds sort order, window size and the last profile; it is not configuration.
+Profile names come from the NINA profile files (the id if a profile has none). `state.json` (same folder) holds sort order, window size and the last profile; it is not configuration.
 
 ## Keyboard
 - Click a target: the cursor stays in the list (no text cursor in the boxes). **Space** toggles Active. Up/Down move between targets.

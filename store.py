@@ -38,9 +38,8 @@ class Store:
 
     # ---- reading -------------------------------------------------------
     def label(self, pid):
-        """Profile name: config override, else the NINA profile's name, else database-config.json's, else the id."""
-        over = self.settings.profile(pid).get("name") if self.settings else None
-        return over or self.nina.get(pid, {}).get("name") or self.config.get(pid, {}).get("profile_name") or pid
+        """Profile name: the NINA profile's name, else database-config.json's (when given), else the id."""
+        return self.nina.get(pid, {}).get("name") or self.config.get(pid, {}).get("profile_name") or pid
 
     def profiles(self):
         """[(profile_id, label)] for enabled profiles that have projects, sorted by label."""
@@ -57,8 +56,7 @@ class Store:
         """Filter names in display order (config filter_order, else template order)."""
         names = [r[0] for r in self.conn.execute(
             "select name from exposuretemplate where profileid=? order by id", (profile_id,))]
-        over = self.settings.profile(profile_id).get("filter_order") if self.settings else None
-        order = (over or self.config.get(profile_id, {}).get("filter_order", "")).split(",")
+        order = self.config.get(profile_id, {}).get("filter_order", "").split(",")
         return sorted(names, key=lambda n: order.index(n) if n in order else len(order))
 
     def exposures(self, profile_id):
@@ -67,7 +65,7 @@ class Store:
 
     def rows(self, profile_id, states=None, show_hidden=False):
         """One row per target name: dict(name, hidden, priority, cells={filter: (desired, accepted, exposure_s) or None})."""
-        states = tuple(states or (self.settings["states_shown"] if self.settings else DEFAULT_STATES))
+        states = tuple(states or DEFAULT_STATES)
         q = f"""select p.name pname, p.priority, p.state, t.id tid, t.name tname, t.active,
                    et.name fname, ep.desired, ep.accepted, et.defaultexposure
                 from project p join target t on t.projectid=p.id
@@ -247,11 +245,10 @@ class Store:
         return n
 
     def backup(self):
-        d = self.settings.backup_dir(self.db_path) if self.settings else self.db_path.parent / "schedulerdb-ui-backups"
-        d.mkdir(parents=True, exist_ok=True)
+        d = self.db_path.parent / "schedulerdb-ui-backups"
+        d.mkdir(exist_ok=True)
         dest = d / f"{self.db_path.stem}-{time.strftime('%Y%m%d-%H%M%S')}.sqlite"
         shutil.copy2(self.db_path, dest)
-        keep = int(self.settings["backups_to_keep"]) if self.settings else 20
-        for old in sorted(d.glob("*.sqlite"))[:-keep] if keep > 0 else []:
+        for old in sorted(d.glob("*.sqlite"))[:-20]:  # keep the last 20
             old.unlink()
         return dest

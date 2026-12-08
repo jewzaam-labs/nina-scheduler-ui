@@ -13,4 +13,4 @@
 - 2026-12-07 — HDR / per-target exposure override dropped at the user's request.
 - 2026-12-08 — One project per target; dither on exposure templates (plugin supports Dither After Every per template). Majority wins on conflicts; effective dither checked before and after.
 - 2026-12-08 — merge_projects.py is dry-run by default, prints the exact SQL, backs up, verifies before commit.
-- 2026-12-08 — App config in %LocalAppData%\nina-scheduler-ui\config.json (separate from state.json); `--config` now means this file, the old database-config.json is the optional `database_config` key — the user asked for DB path, NINA path and per-profile enable, plus backups/states as extras.
+- 2026-12-08 — App config in %LocalAppData%\nina-scheduler-ui\config.json (separate from state.json), only what the user asked for: scheduler DB path, NINA profiles folder, per-profile enabled. Backup/state/name/folder/filter-order extras were removed at the user's request; ask before adding options.

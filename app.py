@@ -298,9 +298,6 @@ class App(tk.Tk):
         if self.pending:
             messagebox.showinfo("Sync from NINA", "Save or discard your changes first."); return
         prof = nt.discover(self.nina_dir).get(self.profile_id)
-        over = self.cfg.profile(self.profile_id).get("targets_folder") if self.cfg else None
-        if over:   # a targets folder set in the config wins over the one in the NINA profile
-            prof = {"name": (prof or {}).get("name") or self.store.label(self.profile_id), **nt.load_folder(over)}
         if prof is None or not prof["folder"] or not os.path.isdir(prof["folder"]):
             why = "No NINA profile file for this profile was found" if prof is None else f"The targets folder does not exist: {prof['folder']}"
             if not messagebox.askyesno("Sync from NINA", f"{why}. Pick the saved-targets folder yourself?"): return
@@ -361,30 +358,22 @@ class App(tk.Tk):
 
     # ---- settings ----------------------------------------------------------
     def settings_dialog(self):
-        """Where things are and which profiles are on. Disabled profiles are hidden and never synced."""
+        """Where the scheduler database and the NINA profiles are, and which profiles are on."""
         if self.cfg is None: messagebox.showinfo("Settings", "No config file is in use."); return
         if self.pending: messagebox.showinfo("Settings", "Save or discard your changes first."); return
         cfg, dlg = self.cfg, tk.Toplevel(self)
-        dlg.title("Settings"); dlg.transient(self); dlg.geometry("900x560")
-        sv = {k: tk.StringVar(value=str(cfg[k])) for k in ("scheduler_db", "nina_profiles_dir", "database_config", "backup_dir", "backups_to_keep")}
-        states = {s: tk.BooleanVar(value=s in cfg["states_shown"]) for s in appconfig.STATE_NAMES}
+        dlg.title("Settings"); dlg.transient(self); dlg.geometry("900x480")
+        sv = {k: tk.StringVar(value=str(cfg[k])) for k in ("scheduler_db", "nina_profiles_dir")}
         frm = ttk.Frame(dlg); frm.pack(fill="x", padx=10, pady=8)
         frm.columnconfigure(1, weight=1)
-        def path_row(r, label, key, kind, hint=""):
+        def path_row(r, label, key, kind, hint):
             ttk.Label(frm, text=label).grid(row=r, column=0, sticky="w", pady=3)
             ttk.Entry(frm, textvariable=sv[key]).grid(row=r, column=1, sticky="ew", padx=6)
             pick = (lambda: filedialog.askopenfilename(parent=dlg, initialfile=sv[key].get())) if kind == "file" else (lambda: filedialog.askdirectory(parent=dlg, initialdir=sv[key].get() or None))
             ttk.Button(frm, text="Browse…", command=lambda: sv[key].set(pick() or sv[key].get())).grid(row=r, column=2)
-            if hint: ttk.Label(frm, text=hint, foreground=GREY).grid(row=r + 1, column=1, sticky="w", padx=6)
+            ttk.Label(frm, text=hint, foreground=GREY).grid(row=r + 1, column=1, sticky="w", padx=6)
         path_row(0, "Scheduler database", "scheduler_db", "file", "the Target Scheduler plugin's schedulerdb.sqlite (default: AppData/Local/NINA/SchedulerPlugin)")
         path_row(2, "NINA profiles folder", "nina_profiles_dir", "dir", "holds the *.profile files: profile names and each profile's saved-targets folder")
-        path_row(4, "database-config.json (optional)", "database_config", "file", "profile names, filter order and new-project defaults from your old config")
-        path_row(6, "Backup folder (optional)", "backup_dir", "dir", "empty = schedulerdb-ui-backups next to the database")
-        ttk.Label(frm, text="Backups to keep").grid(row=8, column=0, sticky="w", pady=3)
-        ttk.Spinbox(frm, from_=0, to=999, width=6, textvariable=sv["backups_to_keep"]).grid(row=8, column=1, sticky="w", padx=6)
-        ttk.Label(frm, text="Project states listed").grid(row=9, column=0, sticky="w", pady=3)
-        sf = ttk.Frame(frm); sf.grid(row=9, column=1, sticky="w", padx=6)
-        for s, name in appconfig.STATE_NAMES.items(): ttk.Checkbutton(sf, text=name, variable=states[s]).pack(side="left", padx=(0, 10))
 
         ttk.Label(dlg, text="Profiles (untick to hide a profile and stop syncing it)").pack(anchor="w", padx=10)
         tv = ttk.Treeview(dlg, show="headings", columns=("on", "name", "where", "id"), height=8, selectmode="browse")
@@ -400,23 +389,18 @@ class App(tk.Tk):
             if iid and tv.identify_column(ev.x) == "#1":
                 picks[iid] = not picks[iid]; tv.set(iid, "on", CHECKED if picks[iid] else UNCHECKED)
         tv.bind("<Button-1>", click, add="+")
-        ttk.Label(dlg, text="Per-profile name, targets folder and filter order can be set in " + str(cfg.path), foreground=GREY).pack(anchor="w", padx=10)
 
         def save():
             db = sv["scheduler_db"].get().strip()
             if not os.path.isfile(db): messagebox.showerror("Settings", f"Scheduler database not found: {db}", parent=dlg); return
-            try: keep = int(sv["backups_to_keep"].get())
-            except ValueError: messagebox.showerror("Settings", "Backups to keep must be a number", parent=dlg); return
-            shown = [s for s, v in states.items() if v.get()]
-            if not shown: messagebox.showerror("Settings", "Pick at least one project state to list", parent=dlg); return
-            old = dict(cfg.data); old["profiles"] = {k: dict(v) for k, v in cfg.data["profiles"].items()}
-            for k in ("scheduler_db", "nina_profiles_dir", "database_config", "backup_dir"): cfg[k] = sv[k].get().strip()
-            cfg["backups_to_keep"], cfg["states_shown"] = keep, shown
+            old = {k: cfg[k] for k in ("scheduler_db", "nina_profiles_dir")}; old_profiles = {k: dict(v) for k, v in cfg["profiles"].items()}
+            cfg["scheduler_db"], cfg["nina_profiles_dir"] = db, sv["nina_profiles_dir"].get().strip()
             for pid, on in picks.items():
-                if on != cfg.enabled(pid): cfg.set_profile(pid, enabled=on)
+                if on != cfg.enabled(pid): cfg.set_enabled(pid, on)
             try: self.reopen()
             except (OSError, RuntimeError, ValueError) as e:
-                cfg.data = old; messagebox.showerror("Settings", f"Not applied: {e}", parent=dlg); return
+                for k, v in old.items(): cfg[k] = v
+                cfg["profiles"] = old_profiles; messagebox.showerror("Settings", f"Not applied: {e}", parent=dlg); return
             cfg.save(); dlg.destroy()
         bf = ttk.Frame(dlg); bf.pack(fill="x", padx=10, pady=8)
         ttk.Button(bf, text="Cancel", command=dlg.destroy).pack(side="right")
@@ -425,7 +409,7 @@ class App(tk.Tk):
 
     def reopen(self):
         """Open the scheduler DB named in the config (a new Store), then rebuild the profile list. Raises before changing anything if it fails."""
-        new = st.Store(self.cfg["scheduler_db"], self.cfg["database_config"] or None, self.force, self.cfg)
+        new = st.Store(self.cfg["scheduler_db"], None, self.force, self.cfg)
         self.store.conn.close(); self.store = new
         self.nina_dir = self.cfg["nina_profiles_dir"]
         prev = self.profile_id
@@ -463,7 +447,7 @@ if __name__ == "__main__":
     if a.db: cfg["scheduler_db"] = a.db
     if a.nina_profiles: cfg["nina_profiles_dir"] = a.nina_profiles
     try:
-        store = st.Store(cfg["scheduler_db"], cfg["database_config"] or None, a.force, cfg)
+        store = st.Store(cfg["scheduler_db"], None, a.force, cfg)
     except (OSError, RuntimeError) as e:
         tk.Tk().withdraw(); messagebox.showerror("Cannot open scheduler DB", f"{e}" + chr(10) + chr(10) + f"Set scheduler_db in {a.config}"); raise SystemExit(1)
     App(store, a.state, cfg["nina_profiles_dir"], cfg, a.force).mainloop()
