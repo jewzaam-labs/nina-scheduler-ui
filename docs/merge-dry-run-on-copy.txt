@@ -1,0 +1,56 @@
+DRY RUN (nothing written): C:/quarantine/uitest/m2.sqlite
+  projects 627 -> 275   (275 sets merged/renamed, 352 projects removed, 566 duplicate targets joined, 0 targets moved)
+  mixed project states resolved: 114; empty duplicate plans dropped: 0; override/cadence rows removed: 0
+    SQA55@f5.3+ATR585M: projects 82 -> 41
+    C9E@f10.0+ZWO ASI2600MM Pro: projects 52 -> 26
+    R135@f2.8+AP26CC: projects 150 -> 50
+    C8E@f10.0+ZWO ASI2600MM Pro: projects 170 -> 85
+    DWARFIII@f4.3+DWARFIII: projects 62 -> 31
+    SQA55@f5.3+AP26CC: projects 42 -> 14
+    SQA55@f4.8+ZWO ASI2600MM Pro: projects 30 -> 15
+    C8H@f1.9+AP26CC: projects 39 -> 13
+  exposure templates given an explicit dither: 31
+  SQA55@f5.3+ATR585M: template L: -1 -> 10
+  SQA55@f5.3+ATR585M: template R: -1 -> 10
+  SQA55@f5.3+ATR585M: template G: -1 -> 10
+  SQA55@f5.3+ATR585M: template B: -1 -> 10
+  SQA55@f5.3+ATR585M: template S: -1 -> 5
+  SQA55@f5.3+ATR585M: template H: -1 -> 5
+  SQA55@f5.3+ATR585M: template O: -1 -> 5
+  C9E@f10.0+ZWO ASI2600MM Pro: template L: -1 -> 15
+  C9E@f10.0+ZWO ASI2600MM Pro: template R: -1 -> 15
+  C9E@f10.0+ZWO ASI2600MM Pro: template G: -1 -> 15
+  C9E@f10.0+ZWO ASI2600MM Pro: template B: -1 -> 15
+  C9E@f10.0+ZWO ASI2600MM Pro: template S: -1 -> 5
+  C9E@f10.0+ZWO ASI2600MM Pro: template H: -1 -> 5
+  C9E@f10.0+ZWO ASI2600MM Pro: template O: -1 -> 5
+  R135@f2.8+AP26CC: template UVIR: -1 -> 5
+  R135@f2.8+AP26CC: template LeXtr: -1 -> 4
+  R135@f2.8+AP26CC: template ALPT: -1 -> 4
+  C8E@f10.0+ZWO ASI2600MM Pro: template L: -1 -> 15
+  C8E@f10.0+ZWO ASI2600MM Pro: template R: -1 -> 15
+  C8E@f10.0+ZWO ASI2600MM Pro: template G: -1 -> 15
+  C8E@f10.0+ZWO ASI2600MM Pro: template B: -1 -> 15
+  C8E@f10.0+ZWO ASI2600MM Pro: template S: -1 -> 5
+  C8E@f10.0+ZWO ASI2600MM Pro: template H: -1 -> 5
+  C8E@f10.0+ZWO ASI2600MM Pro: template O: -1 -> 5
+  DWARFIII@f4.3+DWARFIII: template Astro: -1 -> 0
+  DWARFIII@f4.3+DWARFIII: template Dual-Band: -1 -> 0
+  SQA55@f5.3+AP26CC: template LeXtr: -1 -> 4
+  SQA55@f4.8+ZWO ASI2600MM Pro: template L: -1 -> 15
+  SQA55@f4.8+ZWO ASI2600MM Pro: template H: -1 -> 5
+  C8H@f1.9+AP26CC: template UVIR: -1 -> 5
+  C8H@f1.9+AP26CC: template LeXtr: -1 -> 4
+  templates still at -1 (unused, so no effect today; set them in the plugin or pass --unused-dither N): 7
+  SQA55@f4.8+ZWO ASI2600MM Pro: template R (no plans use it, left at -1)
+  SQA55@f4.8+ZWO ASI2600MM Pro: template G (no plans use it, left at -1)
+  SQA55@f4.8+ZWO ASI2600MM Pro: template B (no plans use it, left at -1)
+  SQA55@f4.8+ZWO ASI2600MM Pro: template O (no plans use it, left at -1)
+  SQA55@f4.8+ZWO ASI2600MM Pro: template S (no plans use it, left at -1)
+  SQA55@f4.8+ZWO ASI2600MM Pro: template L no avoid (no plans use it, left at -1)
+  C8H@f1.9+AP26CC: template ALPT (no plans use it, left at -1)
+  DITHER CONFLICTS (projects of one filter used different values; majority chosen, minority plans will change):
+  SQA55@f5.3+ATR585M: template R: projects use {15: 6, 10: 29}, chose 10; these change: Amas de l'Ecu de Sobieski+LRGB, Brocchi's Cluster+LRGB, C3 and Friends+LRGB, C67 and Dust+LRGB, Jellyfish Nebula Sh2-248+LRGB, Sagittarius Cluster M22+LRGB
+  SQA55@f5.3+ATR585M: template G: projects use {15: 6, 10: 29}, chose 10; these change: Amas de l'Ecu de Sobieski+LRGB, Brocchi's Cluster+LRGB, C3 and Friends+LRGB, C67 and Dust+LRGB, Jellyfish Nebula Sh2-248+LRGB, Sagittarius Cluster M22+LRGB
+  SQA55@f5.3+ATR585M: template B: projects use {15: 6, 10: 29}, chose 10; these change: Amas de l'Ecu de Sobieski+LRGB, Brocchi's Cluster+LRGB, C3 and Friends+LRGB, C67 and Dust+LRGB, Jellyfish Nebula Sh2-248+LRGB, Sagittarius Cluster M22+LRGB
+  plans whose effective dither differs from before: 18
