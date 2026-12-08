@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import nina_targets as nt
+from nina_targets import split_panel
 import store as st
 
 DEFAULT_DB = os.path.expandvars(r"%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite")
@@ -304,7 +305,6 @@ class App(tk.Tk):
             if not folder: return
             prof = {"name": os.path.basename(os.path.dirname(folder)) or "chosen folder", **nt.load_folder(folder)}
         plan = self.store.sync_plan(self.profile_id, prof["targets"])
-        groups = [g["name"] for g in plan["groups"]]
 
         dlg = tk.Toplevel(self); dlg.title("Sync from NINA"); dlg.transient(self); dlg.geometry("900x520")
         head = f"NINA profile '{prof['name']}': {len(prof['targets'])} saved targets in {prof['folder']}"
@@ -319,7 +319,7 @@ class App(tk.Tk):
             iid = tv.insert("", "end", values=(CHECKED if (on and ok) else UNCHECKED if ok else "—", action, name, detail))
             picks[iid] = on and ok; items[iid] = (kind, name, ok)
         for t in plan["new"]:
-            add("new", "New target", t["name"], f"creates {', '.join(groups)}" if groups else "cannot create: no filter groups known for this profile", ok=bool(groups))
+            add("new", "New target", t["name"], f"creates project '{split_panel(t['name'])[0]}'")
         for t in plan["changed"]:
             o = t["old"]
             add("changed", "Coordinates changed", t["name"], f"RA {o[0]:.5f} → {t['ra']:.5f}, Dec {o[1]:.5f} → {t['dec']:.5f}, rotation {o[2]:g} → {t['rotation']:g}")

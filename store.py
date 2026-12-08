@@ -50,17 +50,6 @@ class Store:
         return {r[0]: r[1] for r in self.conn.execute(
             "select name, defaultexposure from exposuretemplate where profileid=?", (profile_id,))}
 
-    def _group_of(self, profile_id, filter_name):
-        for g in self.config.get(profile_id, {}).get("filter_groups", []):
-            if filter_name in g["filters"]:
-                return g["name"]
-        # fallback: group (project name suffix) where this filter already has a plan
-        r = self.conn.execute("""select p.name from exposureplan ep
-            join exposuretemplate et on et.id=ep.exposureTemplateId
-            join target t on t.id=ep.targetid join project p on p.id=t.projectid
-            where p.profileid=? and et.name=? limit 1""", (profile_id, filter_name)).fetchone()
-        return r[0].rsplit("+", 1)[-1] if r else None
-
     def rows(self, profile_id, states=DEFAULT_STATES, show_hidden=False):
         """One row per target name: dict(name, hidden, priority, cells={filter: (desired, accepted, exposure_s) or None})."""
         q = f"""select p.name pname, p.priority, p.state, t.id tid, t.name tname, t.active,
@@ -82,17 +71,16 @@ class Store:
         return rows
 
     def plan_target(self, profile_id, name, filter_name):
-        """(target_id, template_id) holding the plan for this filter; ValueError if the filter has no home."""
-        group = self._group_of(profile_id, filter_name)
-        tid = next((r[0] for r in self.conn.execute(
-            "select t.id, p.name from target t join project p on p.id=t.projectid where p.profileid=? and t.name=? and p.state in (0, 1)",
-            (profile_id, name)) if group and r[1].endswith("+" + group)), None)
+        """(target_id, template_id) for this target and filter template. One project per target: the target is found by name among
+        the profile's draft/active projects; ValueError if it is missing or ambiguous."""
+        ids = [r[0] for r in self.conn.execute(
+            "select t.id from target t join project p on p.id=t.projectid where p.profileid=? and t.name=? and p.state in (0, 1)", (profile_id, name))]
         tpl = self.conn.execute("select id from exposuretemplate where profileid=? and name=?", (profile_id, filter_name)).fetchall()
-        if group is None:
-            raise ValueError(f"filter {filter_name} is not in any filter group (add it to filter_groups in the config)")
-        if tid is None or len(tpl) != 1:
-            raise ValueError(f"{name} has no active '{group}' project for filter {filter_name} (or template missing/ambiguous)")
-        return tid, tpl[0][0]
+        if len(ids) != 1:
+            raise ValueError(f"{name}: {len(ids)} draft/active projects hold a target with this name, expected 1")
+        if len(tpl) != 1:
+            raise ValueError(f"exposure template {filter_name} is missing or ambiguous")
+        return ids[0], tpl[0][0]
 
     # ---- writing -------------------------------------------------------
     def apply(self, profile_id, changes):
@@ -142,18 +130,8 @@ class Store:
         return log
 
     # ---- NINA sync -------------------------------------------------------
-    def groups_for(self, profile_id):
-        """Filter groups (project name suffixes) for a profile: from the config, else inferred from existing projects."""
-        cfg = self.config.get(profile_id, {}).get("filter_groups")
-        if cfg:
-            return [{"name": g["name"], "priority": g.get("priority", 0), "ditherevery": g.get("ditherevery")} for g in cfg]
-        seen = {}
-        for (n,) in self.conn.execute("select name from project where profileid=?", (profile_id,)):
-            if "+" in n: seen[n.rsplit("+", 1)[-1]] = seen.get(n.rsplit("+", 1)[-1], 0) + 1
-        return [{"name": g, "priority": 0, "ditherevery": None} for g, c in sorted(seen.items(), key=lambda x: -x[1]) if c >= 3]
-
     def sync_plan(self, profile_id, found):
-        """Compare NINA's saved targets with the scheduler. Returns dict(new, changed, gone, no_groups)."""
+        """Compare NINA's saved targets with the scheduler. Returns dict(new, changed, gone)."""
         have = {}
         for r in self.conn.execute("""select t.name, t.ra, t.dec, t.rotation, t.active, p.state from target t
                 join project p on p.id=t.projectid where p.profileid=?""", (profile_id,)):
@@ -170,32 +148,27 @@ class Store:
             if any(abs((h[a] or 0) - t[b]) > 1e-6 for a, b in (("ra", "ra"), ("dec", "dec"), ("rotation", "rotation"))):
                 changed.append({**t, "old": (h["ra"], h["dec"], h["rotation"])})
         gone = sorted({r["name"] for k, rs in have.items() if k not in seen for r in rs if r["active"] and r["state"] in DEFAULT_STATES})
-        return {"new": new, "changed": changed, "gone": gone, "groups": self.groups_for(profile_id)}
+        return {"new": new, "changed": changed, "gone": gone}
 
     def apply_sync(self, profile_id, create=(), update=(), deactivate=()):
-        """Create targets (one project per filter group, created active), update coordinates, deactivate named targets."""
+        """Create targets (one project per target name, created active; mosaic panels share one), update coordinates, deactivate named targets."""
         c, log, now = self.conn, [], int(time.time())
-        groups = self.groups_for(profile_id)
-        if create and not groups:
-            raise ValueError("no filter groups known for this profile (set filter_groups in the config)")
         self.backup()
         start = c.total_changes
         try:
             td = {"active": 1, "epochcode": 2, "roi": 100, **self.defaults.get("target_defaults", {})}
             for t in create:
                 base, panel = split_panel(t["name"])
-                for g in groups:
-                    pname = f"{base}+{g['name']}"
-                    p = c.execute("select id from project where profileid=? and name=?", (profile_id, pname)).fetchone()
-                    if p is None:
-                        pid = self._new_project(profile_id, pname, g, bool(panel), now)
-                        log.append(f"project {pname}")
-                    else:
-                        pid = p[0]
-                    if not c.execute("select 1 from target where projectid=? and name=?", (pid, t["name"])).fetchone():
-                        c.execute("""insert into target (name, active, ra, dec, epochcode, rotation, roi, projectid, guid)
-                                     values (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (t["name"], td["active"], t["ra"], t["dec"], td["epochcode"],
-                                  t["rotation"], td["roi"], pid, str(uuid.uuid4())))
+                p = c.execute("select id from project where profileid=? and name=?", (profile_id, base)).fetchone()
+                if p is None:
+                    pid = self._new_project(profile_id, base, bool(panel), now)
+                    log.append(f"project {base}")
+                else:
+                    pid = p[0]
+                if not c.execute("select 1 from target where projectid=? and name=?", (pid, t["name"])).fetchone():
+                    c.execute("""insert into target (name, active, ra, dec, epochcode, rotation, roi, projectid, guid)
+                                 values (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (t["name"], td["active"], t["ra"], t["dec"], td["epochcode"],
+                              t["rotation"], td["roi"], pid, str(uuid.uuid4())))
                 log.append(f"new target {t['name']}")
             for t in update:
                 ids = [r[0] for r in c.execute("select t.id, t.name from target t join project p on p.id=t.projectid where p.profileid=?", (profile_id,)) if norm(r[1]) == norm(t["name"])]
@@ -212,18 +185,15 @@ class Store:
             raise
         return log
 
-    def _new_project(self, profile_id, name, group, mosaic, now):
-        """Insert a project (state Active) copying a sibling of the same group in this profile, else config defaults."""
+    def _new_project(self, profile_id, name, mosaic, now):
+        """Insert a project (state Active, priority 0) copying the most recent project of this profile, else config defaults."""
         c = self.conn
-        sib = c.execute("select * from project where profileid=? and name like ? order by id desc limit 1",
-                        (profile_id, "%+" + group["name"])).fetchone()
+        sib = c.execute("select * from project where profileid=? order by id desc limit 1", (profile_id,)).fetchone()
         row = dict(sib) if sib else {"minimumtime": 30, "minimumaltitude": 0, "usecustomhorizon": 1, "horizonoffset": 0, "meridianwindow": 0,
-                                    "filterswitchfrequency": 0, "enablegrader": 0, **self.defaults.get("project_defaults", {})}
+                                    "filterswitchfrequency": 0, "enablegrader": 0, "ditherevery": 0, **self.defaults.get("project_defaults", {})}
         row.pop("Id", None); row.pop("id", None)
-        row.update(profileId=profile_id, name=name, state=1, priority=group.get("priority") or 0, createdate=now,
+        row.update(profileId=profile_id, name=name, state=1, priority=0, createdate=now,
                    activedate=None, inactivedate=None, isMosaic=int(mosaic), guid=str(uuid.uuid4()))
-        if group.get("ditherevery") is not None: row["ditherevery"] = group["ditherevery"]
-        row.setdefault("ditherevery", 0)
         cols = list(row)
         cur = c.execute(f"insert into project ({','.join(cols)}) values ({','.join('?' * len(cols))})", [row[k] for k in cols])
         for wname, w in WEIGHTS:

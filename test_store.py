@@ -10,8 +10,8 @@ create table exposureplan (Id integer primary key, profileId text, exposure real
 create table ruleweight (Id integer primary key, name text, weight real, projectid integer);
 pragma user_version=23;
 insert into exposuretemplate values (1,'P','L',15),(2,'P','R',60),(3,'P','S',300);
-insert into project values (1,'P','M1+LRGB',1,0),(2,'P','M1+SHO',1,0),(3,'P','M2+LRGB',3,0);
-insert into target values (1,'M1',1,1),(2,'M1',1,2),(3,'M2',1,3);
+insert into project values (1,'P','M1',1,0),(3,'P','M2',3,0);
+insert into target values (1,'M1',1,1),(3,'M2',1,3);
 insert into exposureplan values (1,'P',-1,100,0,40,1,1,1,'g1');
 """
 
@@ -28,28 +28,24 @@ class T(unittest.TestCase):
         self.assertEqual(r[0]["cells"]["L"], (100, 40, 15))
     def test_hide_and_show(self):
         self.s.apply("P", {"M1": {"hidden": True}})
-        self.assertEqual(self.q("select active from target where name='M1'"), [(0,), (0,)])
+        self.assertEqual(self.q("select active from target where name='M1'"), [(0,)])
         self.assertEqual(self.s.rows("P"), [])
         self.assertEqual(len(self.s.rows("P", show_hidden=True)), 1)
         self.s.apply("P", {"M1": {"hidden": False}})
         self.assertEqual(len(self.s.rows("P")), 1)
-    def test_counts_update_insert_group(self):
-        self.s.apply("P", {"M1": {"counts": {"L": 120}}})
+    def test_counts_update_and_insert(self):
+        self.s.apply("P", {"M1": {"counts": {"L": 120, "S": 30}}})
         self.assertEqual(self.q("select desired from exposureplan where Id=1"), [(120,)])
-        # S has no plan and no config: group unknown -> must fail, nothing written
-        with self.assertRaises(ValueError):
-            self.s.apply("P", {"M1": {"counts": {"L": 5, "S": 30}}})
-        self.assertEqual(self.q("select desired from exposureplan where Id=1"), [(120,)])
-        self.assertEqual(self.q("select count(*) from exposureplan"), [(1,)])
-    def test_insert_with_config_group(self):
-        self.s.config = {"P": {"filter_groups": [{"name": "SHO", "filters": ["S"]}, {"name": "LRGB", "filters": ["L", "R"]}]}}
-        self.s.apply("P", {"M1": {"counts": {"S": 30, "R": 0}}})
-        self.assertEqual(self.q("select targetid, desired, exposure from exposureplan where Id>1"), [(2, 30, -1.0)])
+        self.assertEqual(self.q("select targetid, desired, exposure, length(guid) from exposureplan where Id>1"), [(1, 30, -1.0, 36)])   # new plan on the one target
         self.assertEqual(self.q("select change_count from db_changes"), [(1,)])
-    def test_closed_group_project_refused(self):
-        self.s.conn.execute("update project set state=3 where name='M1+SHO'")
-        self.s.config = {"P": {"filter_groups": [{"name": "SHO", "filters": ["S"]}]}}
-        with self.assertRaises(ValueError): self.s.plan_target("P", "M1", "S")
+        with self.assertRaises(ValueError):                    # unknown template: nothing written
+            self.s.apply("P", {"M1": {"counts": {"L": 5, "X": 30}}})
+        self.assertEqual(self.q("select desired from exposureplan where Id=1"), [(120,)])
+    def test_target_must_be_unique_and_open(self):
+        with self.assertRaises(ValueError): self.s.plan_target("P", "M2", "L")          # M2 sits in a closed project
+        self.s.conn.execute("insert into project values (9,'P','M1 again',1,0); insert into target values (9,'M1',1,9)") if False else None
+        self.s.conn.executescript("insert into project values (9,'P','M1 again',1,0); insert into target values (9,'M1',1,9);")
+        with self.assertRaises(ValueError): self.s.plan_target("P", "M1", "L")          # two projects hold an 'M1'
     def test_negative_rolls_back(self):
         with self.assertRaises(ValueError):
             self.s.apply("P", {"M1": {"hidden": True, "counts": {"L": -1}}})
@@ -106,26 +102,21 @@ class SyncTests(unittest.TestCase):
         self.s.conn.execute("update target set name='Cat''s Paw' where Id=1"); self.s.conn.commit()
         self.assertEqual(self.s.sync_plan("P", [{"name": "Cats Paw", "ra": 1.0, "dec": 2.0, "rotation": 0}])["new"], [])
 
-    def test_apply_creates_projects_targets_weights(self):
+    def test_apply_creates_one_project_per_target(self):
         t = {"name": "Mosaic Panel 1", "ra": 9.0, "dec": -9.0, "rotation": 12.0}
-        log = self.s.apply_sync("P", create=[t, {**t, "name": "Mosaic Panel 2"}])
-        self.assertEqual(self.q("select name, state, priority, ditherevery, isMosaic, length(guid) from project where name like 'Mosaic+%' order by name"),
-                         [("Mosaic+LRGB", 1, 0, 15, 1, 36), ("Mosaic+SHO", 1, 0, 5, 1, 36)])        # config dither wins; one project per group, shared by panels
-        self.assertEqual(self.q("select count(*), min(active), min(length(guid)), min(epochcode), min(roi) from target where name like 'Mosaic Panel%'"), [(4, 1, 36, 2, 100)])
+        self.s.apply_sync("P", create=[t, {**t, "name": "Mosaic Panel 2"}, {"name": "Solo", "ra": 1, "dec": 2, "rotation": 0}])
+        self.assertEqual(self.q("select name, state, priority, isMosaic, length(guid) from project where Id>5 order by name"),
+                         [("Mosaic", 1, 0, 1, 36), ("Solo", 1, 0, 0, 36)])       # panels share a project; named without the panel suffix
+        self.assertEqual(self.q("select count(*), min(active), min(length(guid)), min(epochcode), min(roi) from target where Id>5"), [(3, 1, 36, 2, 100)])
         self.assertEqual(self.q("select count(*) from ruleweight"), [(16,)])
         self.assertEqual(self.q("select change_count from db_changes"), [(1,)])
-        again = self.s.apply_sync("P", create=[t])                                                  # idempotent
-        self.assertEqual(self.q("select count(*) from target where name='Mosaic Panel 1'"), [(2,)])
+        self.s.apply_sync("P", create=[t])                                       # idempotent
+        self.assertEqual(self.q("select count(*) from target where name='Mosaic Panel 1'"), [(1,)])
 
     def test_update_and_deactivate(self):
         self.s.apply_sync("P", update=[{"name": "M9", "ra": 4.0, "dec": 4.5, "rotation": 30}], deactivate=["M1"])
         self.assertEqual(self.q("select ra, dec, rotation from target where name='M9'"), [(4.0, 4.5, 30.0), (4.0, 4.5, 30.0)])
         self.assertEqual(self.q("select active from target where name='M1'"), [(0,), (0,)])
-
-    def test_no_groups_refuses(self):
-        self.s.config = {}
-        self.s.conn.execute("delete from project where name like 'M9+%'"); self.s.conn.commit()
-        with self.assertRaises(ValueError): self.s.apply_sync("P", create=[{"name": "X", "ra": 1, "dec": 1, "rotation": 0}])
 
     def test_guid_backfill(self):
         before = self.s.missing_guids(); self.assertGreater(sum(before.values()), 0)
