@@ -11,7 +11,8 @@ DEFAULT_CONFIG = os.path.expandvars(r"%Dropbox%\Family Room\Astrophotography\Dat
 COLS = {"active": ("Active", 60), "name": ("Target", 340), "prio": ("Prio", 55), "done": ("Progress", 85),
         "hours": ("Hours desired", 105), "left": ("Hours remaining", 120)}
 HELP = "Tick Active to let the scheduler use a target. Select a target, then type the images you want in the white boxes below."
-GREEN, GREY, CALC_BG = "#1a7f37", "#8a8a8a", "#ececec"
+GREEN, GREY = "#1a7f37", "#8a8a8a"
+RIGHT = ("done", "hours", "left")  # numeric columns are right-justified so % signs and decimals line up
 CHECKED, UNCHECKED = "☑", "☐"
 
 
@@ -29,6 +30,8 @@ class App(tk.Tk):
         bar = ttk.Frame(self); bar.pack(fill="x", padx=6, pady=6)
         self.profile = ttk.Combobox(bar, state="readonly", width=40, values=[l for _, l in store.profiles()])
         self.profile.pack(side="left"); self.profile.bind("<<ComboboxSelected>>", lambda e: self.switch_profile())
+        ttk.Button(bar, text="Reload", command=self.reload).pack(side="left", padx=(8, 0))
+        self.bind("<F5>", lambda e: self.reload())
         self.plans_only = tk.BooleanVar()
         ttk.Checkbutton(bar, text="with plans only", variable=self.plans_only, command=self.refresh).pack(side="left", padx=8)
         self.show_inactive = tk.BooleanVar()
@@ -37,7 +40,7 @@ class App(tk.Tk):
         ttk.Entry(bar, textvariable=self.search, width=24).pack(side="left"); ttk.Label(bar, text="filter").pack(side="left", padx=4)
         self.save_btn = ttk.Button(bar, text="Save", command=self.save); self.save_btn.pack(side="right")
         self.discard_btn = ttk.Button(bar, text="Discard", command=self.discard); self.discard_btn.pack(side="right", padx=4)
-        self.legend = tk.Label(bar, text="", padx=6); self.legend.pack(side="right", padx=8)
+        self.legend = tk.Label(bar, text="", width=16); self.legend.pack(side="right", padx=8)
         self.status = ttk.Label(self, anchor="w"); self.status.pack(side="bottom", fill="x", padx=6)
 
         pw = ttk.PanedWindow(self, orient="vertical"); pw.pack(fill="both", expand=True, padx=6)
@@ -61,8 +64,7 @@ class App(tk.Tk):
     def sync_buttons(self):
         n = len(self.pending)
         for b in (self.save_btn, self.discard_btn): b.state(["!disabled"] if n else ["disabled"])
-        self.legend.config(text=f"■ {n} target{'s' if n != 1 else ''} changed, not saved (yellow rows)" if n else "No unsaved changes",
-                           bg="#fff2b3" if n else self.cget("bg"), fg="#000" if n else GREY)
+        self.legend.config(text="Unsaved changes" if n else "", bg="#fff2b3" if n else self.cget("bg"))
 
     # ---- model helpers ---------------------------------------------------
     def row(self, name): return next(r for r in self.rows if r["name"] == name)
@@ -94,6 +96,15 @@ class App(tk.Tk):
         t["done"] = "n/a" if t["pct"] is None else "✓ 100%" if t["complete"] else f"{t['pct']:.0f}%"
         return t
 
+    def reload(self):
+        """Re-read targets, plans and templates from the scheduler database."""
+        if self.profile_id is None: return
+        if self.pending and not messagebox.askyesno("Unsaved changes", "Reloading discards unsaved changes. Continue?"): return
+        self.pending = {}; self.form_key = None
+        self.filters = self.store.filters(self.profile_id); self.exp = self.store.exposures(self.profile_id)
+        self.refresh(reload=True)
+        self.set_status("reloaded from the database")
+
     # ---- profile / grid --------------------------------------------------
     def switch_profile(self):
         if self.pending and not messagebox.askyesno("Unsaved changes", "Discard unsaved changes?"):
@@ -113,8 +124,9 @@ class App(tk.Tk):
         self.tree["columns"] = cols
         for c in cols:
             label = COLS[c][0] + ((" ▼" if self.sort_rev else " ▲") if c == self.sort_key else "")
-            self.tree.heading(c, text=label, command=lambda c=c: self.sort_by(c))
-            self.tree.column(c, width=COLS[c][1], anchor="w" if c == "name" else "center", stretch=c == "name")
+            anchor = "w" if c == "name" else "e" if c in RIGHT else "center"
+            self.tree.heading(c, text=label, command=lambda c=c: self.sort_by(c), anchor=anchor)
+            self.tree.column(c, width=COLS[c][1], anchor=anchor, stretch=c == "name")
         self.tree.delete(*self.tree.get_children())
         q = self.search.get().lower()
         for r in sorted(self.rows, key=self.sort_value, reverse=self.sort_rev):
@@ -194,27 +206,27 @@ class App(tk.Tk):
         for w in self.form.winfo_children(): w.destroy()
         self.fw = {}
         f = self.form
-        def lab(text, row, col, span=1, **kw):
-            w = tk.Label(f, text=text, **kw); w.grid(row=row, column=col, columnspan=span, sticky="nsew", padx=1, pady=1); return w
-        for c, w in enumerate((170, 80, 90, 90, 90, 90)): f.columnconfigure(c, minsize=w)
-        lab("", 0, 0, 2); lab("Images", 0, 2, 2, relief="groove"); lab("Hours", 0, 4, 2, relief="groove")
-        for c, t in enumerate(("Filter", "Progress", "Desired", "Remaining", "Desired", "Remaining")):
-            lab(t, 1, c, font=("Segoe UI", 9, "bold"), anchor="w" if c == 0 else "center")
+        def lab(text, row, col, span=1, anchor="e", **kw):
+            w = tk.Label(f, text=text, anchor=anchor, **kw); w.grid(row=row, column=col, columnspan=span, sticky="nsew", padx=4, pady=1); return w
+        for c, w in enumerate((50, 70, 80, 90, 90, 90, 90)): f.columnconfigure(c, minsize=w)
+        lab("", 0, 0, 3); lab("Images", 0, 3, 2, anchor="center", relief="groove"); lab("Hours", 0, 5, 2, anchor="center", relief="groove")
+        bold = ("Segoe UI", 9, "bold")
+        lab("Filter", 1, 0, 2, anchor="w", font=bold)
+        for c, t in ((2, "Progress"), (3, "Desired"), (4, "Remaining"), (5, "Desired"), (6, "Remaining")): lab(t, 1, c, font=bold)
         for i, fn in enumerate(fl):
             row = i + 2
-            w = {"name": lab("", row, 0, anchor="w")}
-            w["prog"] = lab("", row, 1, bg=CALC_BG)
+            w = {"name": lab("", row, 0, anchor="w"), "exp": lab("", row, 1), "prog": lab("", row, 2)}
             var = tk.StringVar()
-            sp = ttk.Spinbox(f, from_=0, to=999999, width=7, justify="center", textvariable=var)  # white = editable
-            sp.grid(row=row, column=2, padx=1, pady=1, sticky="ew")
-            w.update(var=var, spin=sp, irem=lab("", row, 3, bg=CALC_BG), hdes=lab("", row, 4, bg=CALC_BG), hrem=lab("", row, 5, bg=CALC_BG))
+            en = ttk.Entry(f, width=8, justify="right", textvariable=var)  # the only white boxes are editable
+            en.grid(row=row, column=3, padx=4, pady=1, sticky="ew")
+            w.update(var=var, spin=en, irem=lab("", row, 4), hdes=lab("", row, 5), hrem=lab("", row, 6))
             var.trace_add("write", lambda *a, fn=fn, var=var: self.on_type(fn, var))
-            sp.bind("<FocusIn>", lambda e, sp=sp: sp.after(1, lambda: sp.select_range(0, "end")))
-            sp.bind("<FocusOut>", lambda e, fn=fn: self.update_form(self.row(self.form_key[0]), reset=fn))
-            sp.bind("<Return>", lambda e, i=i: self.focus_form(i + 1))
+            en.bind("<FocusIn>", lambda e, en=en: en.after(1, lambda: en.select_range(0, "end")))
+            en.bind("<FocusOut>", lambda e, fn=fn: self.update_form(self.row(self.form_key[0]), reset=fn))
+            en.bind("<Return>", lambda e, i=i: self.focus_form(i + 1))
             self.fw[fn] = w
-        tk.Label(f, text="White boxes are editable; grey values are calculated.", fg=GREY).grid(
-            row=len(fl) + 2, column=0, columnspan=6, sticky="w", pady=(8, 0))
+        tk.Label(f, text="Type in the white boxes to set the desired images.", fg=GREY).grid(
+            row=len(fl) + 2, column=0, columnspan=7, sticky="w", pady=(8, 0))
 
     def update_form(self, r, reset=None):
         self.busy = True
@@ -225,8 +237,8 @@ class App(tk.Tk):
                 rem = max(d - a, 0)
                 complete = d > 0 and a >= d
                 fg = GREEN if complete else "#000"
-                w["name"].config(text=f"{fn} ({e:g} s)", fg=fg)
-                w["prog"].config(text="n/a" if not d else "✓ 100%" if complete else f"{100 * a / d:.0f}%", fg=fg if d else GREY)
+                w["name"].config(text=fn, fg=fg); w["exp"].config(text=f"({e:g} s)", fg=fg)
+                w["prog"].config(text="n/a" if not d else "✓ 100%" if complete else f"{100 * a / d:.0f}%", fg=fg)
                 w["irem"].config(text=rem, fg=fg); w["hdes"].config(text=f"{d * e / 3600:.1f}", fg=fg); w["hrem"].config(text=f"{rem * e / 3600:.1f}", fg=fg)
                 if reset == fn or not w["spin"].focus_get() == w["spin"]: w["var"].set(str(d))
         finally:
