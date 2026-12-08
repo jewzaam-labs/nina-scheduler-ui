@@ -15,8 +15,8 @@ Defaults: `%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite` and `%Dropbox
 
 ## Keyboard
 - Click a target: the cursor stays in the list (no text cursor in the boxes). **Space** toggles Active. Up/Down move between targets.
-- **Tab** from the list enters the first filter's Desired box with its text selected. Tab / Shift-Tab move between the boxes (selecting the text); Tab past the last box (or Shift-Tab before the first) returns to the list.
+- **Tab** or **Enter** from the list enters the first filter's Desired box with its text selected. Tab / Shift-Tab move between the boxes (selecting the text); Tab past the last box (or Shift-Tab before the first) returns to the list.
 - **Enter** or **Esc** in a box returns to the list with the same target selected. Esc does not undo anything; typed numbers are already staged. Up/Down inside a box do nothing, Left/Right move the text cursor.
-- Every column header sorts (click again to reverse). Sort, profile, filters and window size are remembered in `%LocalAppData%\nina-scheduler-ui\state.json` (`--state PATH` overrides). Closing with unsaved changes asks first. A target you just made inactive stays listed until you Save so Space can undo it.
+- Every column header sorts (click again to reverse). Sort, profile, filters and window size are remembered in `%LocalAppData%\nina-scheduler-ui\state.json` (`--state PATH` overrides). Closing with unsaved changes asks first. A target whose Active state you just changed stays listed (inactive or active, whatever the *show inactive* setting) until you Save, so Space can undo it.
 
 Screenshots: `docs/`. Tests: `py -m unittest test_store`.

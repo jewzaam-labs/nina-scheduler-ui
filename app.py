@@ -11,7 +11,7 @@ DEFAULT_DB = os.path.expandvars(r"%LocalAppData%\NINA\SchedulerPlugin\schedulerd
 DEFAULT_CONFIG = os.path.expandvars(r"%Dropbox%\Family Room\Astrophotography\Data\database-config.json")
 COLS = {"active": ("Active", 60), "name": ("Target", 340), "prio": ("Prio", 55), "done": ("Progress", 85),
         "hours": ("Hours desired", 105), "left": ("Hours remaining", 120)}
-HELP = "Space toggles Active for the selected target. Tab enters the Desired boxes (Tab / Shift-Tab to move, Enter or Esc back to the list)."
+HELP = "Space toggles Active for the selected target. Tab or Enter enters the Desired boxes (Tab / Shift-Tab to move, Enter or Esc back to the list)."
 DEFAULT_STATE = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "nina-scheduler-ui", "state.json")
 GREEN, GREY = "#1a7f37", "#8a8a8a"
 RIGHT = ("done", "hours", "left")  # numeric columns are right-justified so % signs and decimals line up
@@ -60,7 +60,8 @@ class App(tk.Tk):
         self.tree.bind("<space>", lambda e: (self.toggle_active(), "break")[1])
         self.tree.bind("<Button-1>", self.on_click, add="+")
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_detail())
-        self.tree.bind("<Tab>", lambda e: (self.focus_form(0), "break")[1])   # Tab from the list enters the first Desired box
+        self.tree.bind("<Tab>", lambda e: (self.focus_form(0), "break")[1])   # Tab or Enter from the list enters the first Desired box
+        self.tree.bind("<Return>", lambda e: self.focus_form(0))
         self.tree.bind("<ButtonRelease-1>", lambda e: self.tree.focus_set())   # clicking a target keeps the cursor in the list
         self.protocol("WM_DELETE_WINDOW", self.close)
 
