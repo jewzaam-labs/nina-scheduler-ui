@@ -5,6 +5,7 @@ import os
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+import nina_targets as nt
 import store as st
 
 DEFAULT_DB = os.path.expandvars(r"%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite")
@@ -12,6 +13,7 @@ DEFAULT_CONFIG = os.path.expandvars(r"%Dropbox%\Family Room\Astrophotography\Dat
 COLS = {"active": ("Active", 60), "name": ("Target", 340), "prio": ("Prio", 55), "done": ("Progress", 85),
         "hours": ("Hours desired", 105), "left": ("Hours remaining", 120)}
 HELP = "Space toggles Active for the selected target. Tab or Enter enters the Desired boxes (Tab / Shift-Tab to move, Enter or Esc back to the list)."
+DEFAULT_NINA = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'NINA', 'Profiles')
 DEFAULT_STATE = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "nina-scheduler-ui", "state.json")
 GREEN, GREY = "#1a7f37", "#8a8a8a"
 RIGHT = ("done", "hours", "left")  # numeric columns are right-justified so % signs and decimals line up
@@ -19,10 +21,10 @@ CHECKED, UNCHECKED = "☑", "☐"
 
 
 class App(tk.Tk):
-    def __init__(self, store, state_path=DEFAULT_STATE):
+    def __init__(self, store, state_path=DEFAULT_STATE, nina_dir=DEFAULT_NINA):
         super().__init__()
         self.title("Scheduler targets")
-        self.store, self.state_path = store, state_path
+        self.store, self.state_path, self.nina_dir = store, state_path, nina_dir
         try:
             with open(state_path, encoding="utf-8") as f: saved = json.load(f)
         except (OSError, ValueError): saved = {}
@@ -39,6 +41,7 @@ class App(tk.Tk):
         self.profile.pack(side="left"); self.profile.bind("<<ComboboxSelected>>", lambda e: self.switch_profile())
         ttk.Button(bar, text="Reload", command=self.reload).pack(side="left", padx=(8, 0))
         self.bind("<F5>", lambda e: self.reload())
+        ttk.Button(bar, text="Sync from NINA…", command=self.sync_nina).pack(side="left", padx=(8, 0))
         self.plans_only = tk.BooleanVar(value=saved.get("plans_only", False))
         ttk.Checkbutton(bar, text="with plans only", variable=self.plans_only, command=self.refresh).pack(side="left", padx=8)
         self.show_inactive = tk.BooleanVar(value=saved.get("show_inactive", False))
@@ -286,6 +289,71 @@ class App(tk.Tk):
         except OSError: pass  # state is a convenience; never block closing
         self.destroy()
 
+    # ---- NINA sync -------------------------------------------------------
+    def sync_nina(self):
+        """Compare NINA's saved targets for this profile with the scheduler and apply what you tick."""
+        if self.profile_id is None:
+            messagebox.showinfo("Sync from NINA", "Pick a profile first."); return
+        if self.pending:
+            messagebox.showinfo("Sync from NINA", "Save or discard your changes first."); return
+        prof = nt.discover(self.nina_dir).get(self.profile_id)
+        if prof is None:
+            messagebox.showinfo("Sync from NINA", f"No NINA profile with id {self.profile_id} in {self.nina_dir}"); return
+        if not prof["folder"] or not os.path.isdir(prof["folder"]):
+            messagebox.showinfo("Sync from NINA", f"The targets folder of NINA profile '{prof['name']}' does not exist: {prof['folder']}"); return
+        plan = self.store.sync_plan(self.profile_id, prof["targets"])
+        groups = [g["name"] for g in plan["groups"]]
+
+        dlg = tk.Toplevel(self); dlg.title("Sync from NINA"); dlg.transient(self); dlg.geometry("900x520")
+        head = f"NINA profile '{prof['name']}': {len(prof['targets'])} saved targets in {prof['folder']}"
+        if prof["errors"]: head += f"   ({len(prof['errors'])} unreadable: {prof['errors'][0]})"
+        ttk.Label(dlg, text=head, wraplength=870, justify="left").pack(anchor="w", padx=8, pady=(8, 4))
+        tv = ttk.Treeview(dlg, show="headings", columns=("pick", "action", "target", "detail"), selectmode="browse")
+        for c, t, w in (("pick", "Apply", 55), ("action", "Change", 120), ("target", "Target", 300), ("detail", "Details", 400)):
+            tv.heading(c, text=t); tv.column(c, width=w, anchor="center" if c == "pick" else "w", stretch=c == "detail")
+        tv.pack(fill="both", expand=True, padx=8)
+        picks, items = {}, {}
+        def add(kind, action, name, detail, on=True, ok=True):
+            iid = tv.insert("", "end", values=(CHECKED if (on and ok) else UNCHECKED if ok else "—", action, name, detail))
+            picks[iid] = on and ok; items[iid] = (kind, name, ok)
+        for t in plan["new"]:
+            add("new", "New target", t["name"], f"creates {', '.join(groups)}" if groups else "cannot create: no filter groups known for this profile", ok=bool(groups))
+        for t in plan["changed"]:
+            o = t["old"]
+            add("changed", "Coordinates changed", t["name"], f"RA {o[0]:.5f} → {t['ra']:.5f}, Dec {o[1]:.5f} → {t['dec']:.5f}, rotation {o[2]:g} → {t['rotation']:g}")
+        for n in plan["gone"]:
+            add("gone", "Not in NINA", n, "active in the scheduler; tick to make it inactive", on=False)
+        if not items: ttk.Label(dlg, text="Everything matches: nothing to sync.").pack(pady=6)
+        def click(ev):
+            iid = tv.identify_row(ev.y)
+            if iid and tv.identify_column(ev.x) == "#1" and items[iid][2]:
+                picks[iid] = not picks[iid]; tv.set(iid, "pick", CHECKED if picks[iid] else UNCHECKED)
+        tv.bind("<Button-1>", click, add="+")
+
+        foot = ttk.Frame(dlg); foot.pack(fill="x", padx=8, pady=8)
+        miss = self.store.missing_guids()
+        guid_btn = ttk.Button(foot, text=f"Fill {sum(miss.values())} missing guids", state="normal" if miss else "disabled")
+        guid_btn.pack(side="left")
+        def fill():
+            if not messagebox.askyesno("Fill missing guids", f"{sum(self.store.missing_guids().values())} rows have no guid. A backup is made first. Continue?", parent=dlg): return
+            try: n = self.store.backfill_guids()
+            except Exception as e: messagebox.showerror("Failed, nothing written", str(e), parent=dlg); return
+            guid_btn.config(text=f"Filled {n} guids", state="disabled")
+        guid_btn.config(command=fill)
+        def apply():
+            sel = lambda k: [(items[i][1], i) for i in items if items[i][0] == k and picks[i]]
+            names = {k: {n for n, _ in sel(k)} for k in ("new", "changed", "gone")}
+            try:
+                log = self.store.apply_sync(self.profile_id, create=[t for t in plan["new"] if t["name"] in names["new"]],
+                                            update=[t for t in plan["changed"] if t["name"] in names["changed"]], deactivate=sorted(names["gone"]))
+            except Exception as e:
+                messagebox.showerror("Sync failed, nothing written", str(e), parent=dlg); return
+            dlg.destroy(); self.form_key = None; self.refresh(reload=True)
+            self.set_status(f"synced: {len(names['new'])} new, {len(names['changed'])} moved, {len(names['gone'])} made inactive (backup in schedulerdb-ui-backups)")
+        ttk.Button(foot, text="Close", command=dlg.destroy).pack(side="right")
+        ttk.Button(foot, text="Apply ticked changes", command=apply).pack(side="right", padx=6)
+        self.sync_dlg, self.sync_items, self.sync_picks, self.sync_tv = dlg, items, picks, tv
+
     # ---- save ------------------------------------------------------------
     def discard(self):
         self.pending = {}; self.form_key = None; self.refresh()
@@ -304,10 +372,10 @@ class App(tk.Tk):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default=DEFAULT_DB); ap.add_argument("--config", default=DEFAULT_CONFIG)
-    ap.add_argument("--force", action="store_true"); ap.add_argument("--state", default=DEFAULT_STATE)
+    ap.add_argument("--force", action="store_true"); ap.add_argument("--state", default=DEFAULT_STATE); ap.add_argument("--nina-profiles", default=DEFAULT_NINA)
     a = ap.parse_args()
     try:
         store = st.Store(a.db, a.config, a.force)
     except (OSError, RuntimeError) as e:
         tk.Tk().withdraw(); messagebox.showerror("Cannot open scheduler DB", str(e)); raise SystemExit(1)
-    App(store, a.state).mainloop()
+    App(store, a.state, a.nina_profiles).mainloop()
