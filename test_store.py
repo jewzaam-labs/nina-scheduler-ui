@@ -60,7 +60,7 @@ class T(unittest.TestCase):
 class SyncTests(unittest.TestCase):
     """NINA saved-target sync and guid backfill, on a minimal schema."""
     def setUp(self):
-        import json, tempfile
+        import tempfile
         d = tempfile.mkdtemp()
         self.path = os.path.join(d, "s.sqlite")
         c = sqlite3.connect(self.path)
@@ -80,10 +80,7 @@ class SyncTests(unittest.TestCase):
               (3,'M2',1,3,5,5,0,2,100),(4,'M9',1,4,3.0,3.0,0,2,100),(5,'M9',1,5,3.0,3.0,0,2,100);
         """)
         c.commit(); c.close()
-        cfg = os.path.join(d, "c.json")
-        json.dump({"scheduler": {}, "profiles": [{"profile_id": "P", "profile_name": "P", "filter_groups": [
-            {"name": "LRGB", "priority": 0, "ditherevery": 15, "filters": ["L", "R"]}, {"name": "SHO", "priority": 0, "ditherevery": 5, "filters": ["S"]}]}]}, open(cfg, "w"))
-        self.s = Store(self.path, cfg)
+        self.s = Store(self.path)
 
     def q(self, sql): return [tuple(r) for r in self.s.conn.execute(sql).fetchall()]
 

@@ -21,7 +21,7 @@ def split_panel(name):
 
 
 def parse_target(path):
-    """One saved-target JSON -> dict(name, ra, dec, rotation, file). ra in hours, dec in degrees."""
+    """One saved-target JSON -> dict(name, ra, dec, rotation). ra in hours, dec in degrees."""
     with open(path, encoding="utf-8-sig") as f:
         t = json.load(f)["Target"]
     c = t["InputCoordinates"]
@@ -30,11 +30,29 @@ def parse_target(path):
     if c.get("NegativeDec"):
         dec = -dec
     return {"name": clean_name(t["TargetName"]), "ra": ra, "dec": dec,
-            "rotation": float(t.get("PositionAngle") or 0), "file": str(path)}
+            "rotation": float(t.get("PositionAngle") or 0)}
 
 
 def _local(tag):
     return tag.rsplit("}", 1)[-1]
+
+
+def profile_header(path):
+    """(profile id, name, saved-targets folder) from one *.profile file, or None if it is not a usable profile."""
+    try:
+        top = {_local(c.tag): c for c in ET.parse(path).getroot()}
+        folder = next((c.text for c in top["SequenceSettings"] if _local(c.tag) == "SequencerTargetsFolder"), None)
+        return top["Id"].text, (top["Name"].text if "Name" in top else ""), folder
+    except (ET.ParseError, KeyError, OSError, StopIteration):
+        return None
+
+
+def nina_profiles(profiles_dir):
+    """{profile_id: {"name", "folder"}} for every *.profile in profiles_dir (no targets are read)."""
+    if not profiles_dir or not Path(profiles_dir).is_dir():
+        return {}
+    heads = (profile_header(p) for p in sorted(Path(profiles_dir).glob("*.profile")))
+    return {h[0]: {"name": h[1], "folder": h[2]} for h in heads if h}
 
 
 def load_folder(folder):
@@ -50,17 +68,5 @@ def load_folder(folder):
 
 
 def discover(profiles_dir):
-    """{profile_id: {"name", "folder", "targets": [...], "errors": [...]}} for every *.profile in profiles_dir."""
-    out = {}
-    for p in sorted(Path(profiles_dir).glob("*.profile")):
-        try:
-            root = ET.parse(p).getroot()
-            top = {_local(c.tag): c for c in root}
-            pid, name = top["Id"].text, (top["Name"].text if "Name" in top else "")
-            folder = next((c.text for c in top["SequenceSettings"] if _local(c.tag) == "SequencerTargetsFolder"), None)
-        except (ET.ParseError, KeyError, OSError):
-            continue  # not a usable profile file
-        entry = {"name": name, **load_folder(folder)}
-        entry["folder"] = folder
-        out[pid] = entry
-    return out
+    """{profile_id: {"name", "folder", "targets", "errors"}} for every *.profile in profiles_dir, with its saved targets read."""
+    return {pid: {"name": p["name"], **load_folder(p["folder"])} for pid, p in nina_profiles(profiles_dir).items()}

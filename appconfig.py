@@ -2,8 +2,6 @@
 Separate from state.json (sort order, window size). Default file: %LocalAppData%\\nina-scheduler-ui\\config.json. Stdlib only."""
 import json
 import os
-import xml.etree.ElementTree as ET
-from pathlib import Path
 
 LOCAL = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
 DEFAULT_PATH = os.path.join(LOCAL, "nina-scheduler-ui", "config.json")
@@ -42,16 +40,3 @@ class AppConfig:
 
     def enabled(self, pid): return bool(self.data["profiles"].get(pid, {}).get("enabled", True))
     def set_enabled(self, pid, on): self.data["profiles"][pid] = {"enabled": bool(on)}
-
-
-def nina_profiles(profiles_dir):
-    """{profile_id: {"name", "folder"}} from the *.profile files (the profile's name and its saved-targets folder)."""
-    out = {}
-    for p in sorted(Path(profiles_dir).glob("*.profile")) if profiles_dir and Path(profiles_dir).is_dir() else []:
-        try:
-            top = {c.tag.rsplit("}", 1)[-1]: c for c in ET.parse(p).getroot()}
-            folder = next((c.text for c in top["SequenceSettings"] if c.tag.rsplit("}", 1)[-1] == "SequencerTargetsFolder"), None)
-            out[top["Id"].text] = {"name": top["Name"].text if "Name" in top else "", "folder": folder}
-        except (ET.ParseError, KeyError, OSError, StopIteration):
-            continue
-    return out

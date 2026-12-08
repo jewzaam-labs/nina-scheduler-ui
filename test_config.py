@@ -54,6 +54,10 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(s.profiles(), [("B", "B")])                               # disabled profiles vanish from the list
         self.assertEqual(sorted((i, d, n) for i, _, d, n in s.all_profiles()), [("A", True, True), ("B", True, False), ("C", True, False), ("D", False, True)])
 
+    def test_equal_labels_get_the_id(self):
+        open(os.path.join(self.nina, "B.profile"), "w", encoding="utf-8").write(XML.format(i="B", n="Rig A", f=""))   # same name as profile A
+        self.assertEqual(Store(self.db, settings=self.cfg()).profiles(), [("A", "Rig A (A)"), ("B", "Rig A (B)")])
+
 
 if __name__ == "__main__":
     unittest.main()

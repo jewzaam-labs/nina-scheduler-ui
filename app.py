@@ -13,18 +13,23 @@ import store as st
 COLS = {"active": ("Active", 60), "name": ("Target", 340), "prio": ("Prio", 55), "done": ("Progress", 85),
         "hours": ("Hours desired", 105), "left": ("Hours remaining", 120)}
 HELP = "Space toggles Active for the selected target. Tab or Enter enters the Desired boxes (Tab / Shift-Tab to move, Enter or Esc back to the list)."
-DEFAULT_STATE = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "nina-scheduler-ui", "state.json")
+DEFAULT_STATE = os.path.join(appconfig.LOCAL, "nina-scheduler-ui", "state.json")
 GREEN, GREY = "#1a7f37", "#8a8a8a"
 RIGHT = ("done", "hours", "left")  # numeric columns are right-justified so % signs and decimals line up
 CHECKED, UNCHECKED = "☑", "☐"
 
 
+def check_clicked(tv, ev):
+    """The row whose first-column checkbox was clicked, else None."""
+    if tv.identify_region(ev.x, ev.y) == "cell" and tv.identify_column(ev.x) == "#1":
+        return tv.identify_row(ev.y) or None
+
+
 class App(tk.Tk):
-    def __init__(self, store, state_path=DEFAULT_STATE, nina_dir=None, cfg=None, force=False):
+    def __init__(self, store, cfg, state_path=DEFAULT_STATE, force=False):
         super().__init__()
         self.title("Scheduler targets")
-        self.store, self.state_path, self.cfg, self.force = store, state_path, cfg or store.settings, force
-        self.nina_dir = nina_dir or (self.cfg["nina_profiles_dir"] if self.cfg else appconfig.DEFAULTS["nina_profiles_dir"])
+        self.store, self.cfg, self.state_path, self.force = store, cfg, state_path, force
         try:
             with open(state_path, encoding="utf-8") as f: saved = json.load(f)
         except (OSError, ValueError): saved = {}
@@ -37,7 +42,8 @@ class App(tk.Tk):
         self.form_key, self.fw, self.busy = None, {}, False
 
         bar = ttk.Frame(self); bar.pack(fill="x", padx=6, pady=6)
-        self.profile = ttk.Combobox(bar, state="readonly", width=40, values=[l for _, l in store.profiles()])
+        self.labels = store.profiles()   # [(profile id, label)] of the enabled profiles
+        self.profile = ttk.Combobox(bar, state="readonly", width=40, values=[l for _, l in self.labels])
         self.profile.pack(side="left"); self.profile.bind("<<ComboboxSelected>>", lambda e: self.switch_profile())
         ttk.Button(bar, text="Reload", command=self.reload).pack(side="left", padx=(8, 0))
         self.bind("<F5>", lambda e: self.reload())
@@ -72,9 +78,9 @@ class App(tk.Tk):
         self.box = ttk.LabelFrame(pw, text="Selected target"); pw.add(self.box, weight=3)
         self.form = tk.Frame(self.box); self.form.pack(fill="x", padx=8, pady=6, anchor="n")
         self.set_status(HELP); self.sync_buttons()
-        pid = next((l for i, l in store.profiles() if i == saved.get("profile")), None)
-        if pid: self.profile.set(pid); self.switch_profile()
         self.saved_profile = saved.get("profile")
+        label = dict(self.labels).get(self.saved_profile)
+        if label: self.profile.set(label); self.switch_profile()
 
     def set_status(self, msg): self.status.config(text=msg)
 
@@ -125,9 +131,9 @@ class App(tk.Tk):
     # ---- profile / grid --------------------------------------------------
     def switch_profile(self):
         if self.pending and not messagebox.askyesno("Unsaved changes", "Discard unsaved changes?"):
-            self.profile.set(next(l for i, l in self.store.profiles() if i == self.profile_id)); return
+            self.profile.set(dict(self.labels)[self.profile_id]); return
         self.pending = {}
-        self.profile_id = next(i for i, l in self.store.profiles() if l == self.profile.get())
+        self.profile_id = next(i for i, l in self.labels if l == self.profile.get())
         self.filters = self.store.filters(self.profile_id)
         self.exp = self.store.exposures(self.profile_id)
         self.refresh(reload=True)
@@ -179,8 +185,8 @@ class App(tk.Tk):
         self.refresh()
 
     def on_click(self, ev):
-        if self.tree.identify_region(ev.x, ev.y) == "cell" and self.tree.identify_column(ev.x) == "#1":
-            iid = self.tree.identify_row(ev.y)
+        iid = check_clicked(self.tree, ev)
+        if iid:
             self.tree.selection_set(iid); self.toggle_active(); return "break"
 
     def toggle_active(self):
@@ -297,7 +303,7 @@ class App(tk.Tk):
             messagebox.showinfo("Sync from NINA", "Pick a profile first."); return
         if self.pending:
             messagebox.showinfo("Sync from NINA", "Save or discard your changes first."); return
-        prof = nt.discover(self.nina_dir).get(self.profile_id)
+        prof = nt.discover(self.cfg["nina_profiles_dir"]).get(self.profile_id)
         if prof is None or not prof["folder"] or not os.path.isdir(prof["folder"]):
             why = "No NINA profile file for this profile was found" if prof is None else f"The targets folder does not exist: {prof['folder']}"
             if not messagebox.askyesno("Sync from NINA", f"{why}. Pick the saved-targets folder yourself?"): return
@@ -327,8 +333,8 @@ class App(tk.Tk):
             add("gone", "Not in NINA", n, "active in the scheduler; tick to make it inactive", on=False)
         if not items: ttk.Label(dlg, text="Everything matches: nothing to sync.").pack(pady=6)
         def click(ev):
-            iid = tv.identify_row(ev.y)
-            if iid and tv.identify_column(ev.x) == "#1" and items[iid][2]:
+            iid = check_clicked(tv, ev)
+            if iid and items[iid][2]:
                 picks[iid] = not picks[iid]; tv.set(iid, "pick", CHECKED if picks[iid] else UNCHECKED)
         tv.bind("<Button-1>", click, add="+")
 
@@ -343,23 +349,22 @@ class App(tk.Tk):
             guid_btn.config(text=f"Filled {n} guids", state="disabled")
         guid_btn.config(command=fill)
         def apply():
-            sel = lambda k: [(items[i][1], i) for i in items if items[i][0] == k and picks[i]]
-            names = {k: {n for n, _ in sel(k)} for k in ("new", "changed", "gone")}
+            names = {k: {items[i][1] for i in items if items[i][0] == k and picks[i]} for k in ("new", "changed", "gone")}
             try:
-                log = self.store.apply_sync(self.profile_id, create=[t for t in plan["new"] if t["name"] in names["new"]],
-                                            update=[t for t in plan["changed"] if t["name"] in names["changed"]], deactivate=sorted(names["gone"]))
+                self.store.apply_sync(self.profile_id,
+                                      create=[t for t in plan["new"] if t["name"] in names["new"]],
+                                      update=[t for t in plan["changed"] if t["name"] in names["changed"]],
+                                      deactivate=sorted(names["gone"]))
             except Exception as e:
                 messagebox.showerror("Sync failed, nothing written", str(e), parent=dlg); return
             dlg.destroy(); self.form_key = None; self.refresh(reload=True)
             self.set_status(f"synced: {len(names['new'])} new, {len(names['changed'])} moved, {len(names['gone'])} made inactive")
         ttk.Button(foot, text="Close", command=dlg.destroy).pack(side="right")
         ttk.Button(foot, text="Apply ticked changes", command=apply).pack(side="right", padx=6)
-        self.sync_dlg, self.sync_items, self.sync_picks, self.sync_tv = dlg, items, picks, tv
 
     # ---- settings ----------------------------------------------------------
     def settings_dialog(self):
         """Where the scheduler database and the NINA profiles are, and which profiles are on."""
-        if self.cfg is None: messagebox.showinfo("Settings", "No config file is in use."); return
         if self.pending: messagebox.showinfo("Settings", "Save or discard your changes first."); return
         cfg, dlg = self.cfg, tk.Toplevel(self)
         dlg.title("Settings"); dlg.transient(self); dlg.geometry("900x480")
@@ -385,8 +390,8 @@ class App(tk.Tk):
             picks[pid] = cfg.enabled(pid)
             tv.insert("", "end", iid=pid, values=(CHECKED if picks[pid] else UNCHECKED, label, " + ".join(w for w, f in (("scheduler", in_db), ("NINA", in_nina)) if f), pid))
         def click(ev):
-            iid = tv.identify_row(ev.y)
-            if iid and tv.identify_column(ev.x) == "#1":
+            iid = check_clicked(tv, ev)
+            if iid:
                 picks[iid] = not picks[iid]; tv.set(iid, "on", CHECKED if picks[iid] else UNCHECKED)
         tv.bind("<Button-1>", click, add="+")
 
@@ -409,15 +414,14 @@ class App(tk.Tk):
 
     def reopen(self):
         """Open the scheduler DB named in the config (a new Store), then rebuild the profile list. Raises before changing anything if it fails."""
-        new = st.Store(self.cfg["scheduler_db"], None, self.force, self.cfg)
+        new = st.Store(self.cfg["scheduler_db"], self.force, self.cfg)
         self.store.conn.close(); self.store = new
-        self.nina_dir = self.cfg["nina_profiles_dir"]
         prev = self.profile_id
         self.pending, self.rows, self.form_key, self.profile_id = {}, [], None, None
-        labels = self.store.profiles()
-        self.profile.config(values=[l for _, l in labels]); self.profile.set("")
+        self.labels = self.store.profiles()
+        self.profile.config(values=[l for _, l in self.labels]); self.profile.set("")
         self.tree.delete(*self.tree.get_children()); self.show_detail(); self.sync_buttons()
-        match = next((l for i, l in labels if i == prev), None)
+        match = dict(self.labels).get(prev)
         if match: self.profile.set(match); self.switch_profile()
         else: self.set_status("settings applied; pick a profile")
 
@@ -447,7 +451,7 @@ if __name__ == "__main__":
     if a.db: cfg["scheduler_db"] = a.db
     if a.nina_profiles: cfg["nina_profiles_dir"] = a.nina_profiles
     try:
-        store = st.Store(cfg["scheduler_db"], None, a.force, cfg)
+        store = st.Store(cfg["scheduler_db"], a.force, cfg)
     except (OSError, RuntimeError) as e:
         tk.Tk().withdraw(); messagebox.showerror("Cannot open scheduler DB", f"{e}" + chr(10) + chr(10) + f"Set scheduler_db in {a.config}"); raise SystemExit(1)
-    App(store, a.state, cfg["nina_profiles_dir"], cfg, a.force).mainloop()
+    App(store, cfg, a.state, a.force).mainloop()
