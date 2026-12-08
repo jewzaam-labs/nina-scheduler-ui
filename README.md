@@ -13,6 +13,14 @@ Defaults: `%LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite` and `%Dropbox
 - Only projects in state 0/1 are listed. A count for a filter with no plan yet creates one (`exposure=-1`, default exposure from the template) in the project whose name ends with the filter's group (`+LRGB`, `+SHO`), from the config's `filter_groups`.
 - Not included: priority/rule-weight editing (shown read-only), rename, drop, creating targets (still `scheduledb-update-targets`), accepted counts (still `scheduledb-update-accepted`).
 
+## Sync from NINA
+**Sync from NINA...** (toolbar) replaces `scheduledb-update-targets.py` for the selected profile. It reads that NINA profile's `SequencerTargetsFolder` (profile found by the `Id` inside the `.profile` file; default folder `%LocalAppData%\NINA\Profiles`, `--nina-profiles PATH` overrides) and lists, with tick boxes:
+- **New target** (ticked): creates one project per filter group (`Name+LRGB`, `Name+SHO` ...; a mosaic's panels share a project), created Active with a guid and the rule weights your projects carry, plus the active target. A new project copies a sibling project of the same group in that profile (minimum altitude, horizon etc. match), with priority and dither from the config's `filter_groups` when present. Groups come from the config, else from the project-name suffixes already in that profile; if neither exists it refuses rather than guess.
+- **Coordinates changed** (ticked): RA, Dec and rotation are updated.
+- **Not in NINA** (unticked): active in the scheduler but absent from the folder; tick to make it inactive. Nothing is ever deleted.
+
+Names are matched ignoring quote characters and case, and new names have quotes stripped, as your script did. Applying writes immediately (backup first, one transaction); save or discard pending count edits first. **Fill N missing guids** gives every row without a guid a new one (what the plugin's own migration did once at schema 22); backup first.
+
 ## Keyboard
 - Click a target: the cursor stays in the list (no text cursor in the boxes). **Space** toggles Active. Up/Down move between targets.
 - **Tab** or **Enter** from the list enters the first filter's Desired box with its text selected. Tab / Shift-Tab move between the boxes (selecting the text); Tab past the last box (or Shift-Tab before the first) returns to the list.
