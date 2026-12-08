@@ -1,46 +1,7 @@
-DRY RUN (nothing written): C:/quarantine/uitest/m2.sqlite
-  projects 627 -> 275   (275 sets merged/renamed, 352 projects removed, 566 duplicate targets joined, 0 targets moved)
+DRY RUN (nothing written; add --apply to write): C:/quarantine/uitest/m2.sqlite
+  projects 627 -> 276   (274 sets merged/renamed, 351 projects removed, 565 duplicate targets joined, 0 targets moved)
   mixed project states resolved: 114; empty duplicate plans dropped: 0; override/cadence rows removed: 0
-    SQA55@f5.3+ATR585M: projects 82 -> 41
-    C9E@f10.0+ZWO ASI2600MM Pro: projects 52 -> 26
-    R135@f2.8+AP26CC: projects 150 -> 50
-    C8E@f10.0+ZWO ASI2600MM Pro: projects 170 -> 85
-    DWARFIII@f4.3+DWARFIII: projects 62 -> 31
-    SQA55@f5.3+AP26CC: projects 42 -> 14
-    SQA55@f4.8+ZWO ASI2600MM Pro: projects 30 -> 15
-    C8H@f1.9+AP26CC: projects 39 -> 13
   exposure templates given an explicit dither: 31
-  SQA55@f5.3+ATR585M: template L: -1 -> 10
-  SQA55@f5.3+ATR585M: template R: -1 -> 10
-  SQA55@f5.3+ATR585M: template G: -1 -> 10
-  SQA55@f5.3+ATR585M: template B: -1 -> 10
-  SQA55@f5.3+ATR585M: template S: -1 -> 5
-  SQA55@f5.3+ATR585M: template H: -1 -> 5
-  SQA55@f5.3+ATR585M: template O: -1 -> 5
-  C9E@f10.0+ZWO ASI2600MM Pro: template L: -1 -> 15
-  C9E@f10.0+ZWO ASI2600MM Pro: template R: -1 -> 15
-  C9E@f10.0+ZWO ASI2600MM Pro: template G: -1 -> 15
-  C9E@f10.0+ZWO ASI2600MM Pro: template B: -1 -> 15
-  C9E@f10.0+ZWO ASI2600MM Pro: template S: -1 -> 5
-  C9E@f10.0+ZWO ASI2600MM Pro: template H: -1 -> 5
-  C9E@f10.0+ZWO ASI2600MM Pro: template O: -1 -> 5
-  R135@f2.8+AP26CC: template UVIR: -1 -> 5
-  R135@f2.8+AP26CC: template LeXtr: -1 -> 4
-  R135@f2.8+AP26CC: template ALPT: -1 -> 4
-  C8E@f10.0+ZWO ASI2600MM Pro: template L: -1 -> 15
-  C8E@f10.0+ZWO ASI2600MM Pro: template R: -1 -> 15
-  C8E@f10.0+ZWO ASI2600MM Pro: template G: -1 -> 15
-  C8E@f10.0+ZWO ASI2600MM Pro: template B: -1 -> 15
-  C8E@f10.0+ZWO ASI2600MM Pro: template S: -1 -> 5
-  C8E@f10.0+ZWO ASI2600MM Pro: template H: -1 -> 5
-  C8E@f10.0+ZWO ASI2600MM Pro: template O: -1 -> 5
-  DWARFIII@f4.3+DWARFIII: template Astro: -1 -> 0
-  DWARFIII@f4.3+DWARFIII: template Dual-Band: -1 -> 0
-  SQA55@f5.3+AP26CC: template LeXtr: -1 -> 4
-  SQA55@f4.8+ZWO ASI2600MM Pro: template L: -1 -> 15
-  SQA55@f4.8+ZWO ASI2600MM Pro: template H: -1 -> 5
-  C8H@f1.9+AP26CC: template UVIR: -1 -> 5
-  C8H@f1.9+AP26CC: template LeXtr: -1 -> 4
   templates still at -1 (unused, so no effect today; set them in the plugin or pass --unused-dither N): 7
   SQA55@f4.8+ZWO ASI2600MM Pro: template R (no plans use it, left at -1)
   SQA55@f4.8+ZWO ASI2600MM Pro: template G (no plans use it, left at -1)
@@ -54,3 +15,328 @@ DRY RUN (nothing written): C:/quarantine/uitest/m2.sqlite
   SQA55@f5.3+ATR585M: template G: projects use {15: 6, 10: 29}, chose 10; these change: Amas de l'Ecu de Sobieski+LRGB, Brocchi's Cluster+LRGB, C3 and Friends+LRGB, C67 and Dust+LRGB, Jellyfish Nebula Sh2-248+LRGB, Sagittarius Cluster M22+LRGB
   SQA55@f5.3+ATR585M: template B: projects use {15: 6, 10: 29}, chose 10; these change: Amas de l'Ecu de Sobieski+LRGB, Brocchi's Cluster+LRGB, C3 and Friends+LRGB, C67 and Dust+LRGB, Jellyfish Nebula Sh2-248+LRGB, Sagittarius Cluster M22+LRGB
   plans whose effective dither differs from before: 18
+  skipped projects with an empty target name: ['+LRGB', '+SHO'] (delete them in the plugin if unused)
+
+== SQA55@f5.3+ATR585M ==
+   projects 82 -> 42   (sets merged/renamed 40, duplicate targets joined 40, mixed states resolved 12)
+   dither after every, per template:  L 10   R 10   G 10   B 10   S 5   H 5   O 5
+   project                                      dither BEFORE (project)        dither AFTER (template)   [* = changes; - = group has no plans]
+   (empty name)                                 LRGB 10   SHO 5            ->  LRGB -   SHO -
+   Amas de l'Ecu de Sobieski                    LRGB 15   SHO 5            ->  LRGB 10*   SHO -
+   Amas de lEcu de Sobieski                     LRGB 10   SHO 5            ->  LRGB -   SHO -
+   Bodes and Cigar M81 M82                      LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Brocchi's Cluster                            LRGB 15   SHO 5            ->  LRGB 10*   SHO -
+   Brocchis Cluster                             LRGB 10   SHO 5            ->  LRGB -   SHO -
+   C17 & C18                                    LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   C3 and Friends                               LRGB 15   SHO 5            ->  LRGB 10*   SHO 5
+   C3 and Friends2                              LRGB 10   SHO 5            ->  LRGB -   SHO -
+   C67 and Dust                                 LRGB 15   SHO 5            ->  LRGB 10*   SHO -
+   California Nebula NGC1499                    LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Cocoon Nebula IC5146                         LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Dark Arrow LDN372                            LRGB 10   SHO 5            ->  LRGB 10   SHO -
+   Dark Fingers B147                            LRGB 10   SHO 5            ->  LRGB 10   SHO -
+   Draco Dwaref Spheroidal Galaxy               LRGB 10   SHO 5            ->  LRGB 10   SHO -
+   Dust near Polaris LDN1320                    LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Dust near Polaris LDN1321                    LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Eagle Nebula                                 LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Galaxies Abell779                            LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Galaxy NGC2404                               LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Globular Cluster M3                          LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Heart Nebula LDN1372                         LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Helix Nebula                                 LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Hercules Globular Cluster M13                LRGB 10   SHO 5            ->  LRGB 10   SHO -
+   Hickson 44                                   LRGB 10   SHO 5            ->  LRGB 10   SHO -
+   Jellyfish Nebula Sh2-248                     LRGB 15   SHO 5            ->  LRGB 10*   SHO 5
+   Lagoon and Trifid                            LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   LBN 094.98-16.95                             LRGB 10   SHO 5            ->  LRGB 10   SHO -
+   LDN1584                                      LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   LDN768 and vdB126                            LRGB 10   SHO 5            ->  LRGB 10   SHO -
+   M 44                                         LRGB 10   SHO 5            ->  LRGB -   SHO -
+   Nebula Fingers Sh2-86                        LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   NGC1491                                      LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Pinwheel Galaxy M101                         LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Pleiades M45                                 LRGB 10   SHO 5            ->  LRGB 10   SHO -
+   Sagittarius Cluster M22                      LRGB 15   SHO 5            ->  LRGB 10*   SHO -
+   Sh2-163 and Bubble                           LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   Spaghetti Nebula                             LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   TEST                                         LRGB 10   SHO 5            ->  LRGB -   SHO -
+   The Forsaken Nebula                          LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   vdB55                                        LRGB 10   SHO 5            ->  LRGB 10   SHO 5
+   projects whose dither changes: 6 of 41
+
+== C9E@f10.0+ZWO ASI2600MM Pro ==
+   projects 52 -> 26   (sets merged/renamed 26, duplicate targets joined 26, mixed states resolved 0)
+   dither after every, per template:  L 15   R 15   G 15   B 15   S 5   H 5   O 5
+   project                                      dither BEFORE (project)        dither AFTER (template)   [* = changes; - = group has no plans]
+   Antennae Galaxies NGC4038 NGC4039            LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Baby Eagle Nebula B207                       LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Bow Tie Nebula NGC40                         LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Cleopatras Eye NGC1535                       LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Diamond Ring Nebula Abell 33                 LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   DSH J2238.1+6357                             LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   EGB4                                         LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Fried Egg Galaxy NGC7742                     LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Galaxy NGC3718                               LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Galaxy NGC4236                               LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Galaxy NGC4395                               LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Galaxy NGC4535                               LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Hockey Stick Galaxy NGC4656                  LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   M46 with PK 231+4.2                          LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   PK112+10.1                                   LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   PN Abell 78                                  LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   PN in HIII PK149-09.1                        LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   PN J ones 1                                  LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   PN Sh2-71                                    LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Reflection Nebula NGC1788                    LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Sh2-263                                      LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Skull Nebula NGC246                          LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Snowglobe Nebula NGC6781                     LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   The Guitar NGC3561                           LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   TTriangulum Galaxy Up Cloase M33             LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   WR153                                        LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   projects whose dither changes: 0 of 26
+
+== R135@f2.8+AP26CC ==
+   projects 150 -> 50   (sets merged/renamed 50, duplicate targets joined 310, mixed states resolved 43)
+   dither after every, per template:  UVIR 5   LeXtr 4   ALPT 4
+   project                                      dither BEFORE (project)        dither AFTER (template)   [* = changes; - = group has no plans]
+   3BA Sh2-310                                  ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   AL Hubble M42                                ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   AL Hubble M44                                ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   AL Hubble M48                                ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   AL Hubble M67                                ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   Butterfly and Friends                        ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR -
+   California Nebula NGC1499                    ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Canes Venatici                               ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   Cassiopeia Mosaic NGC225                     ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   Collinder 464                                ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Crescent Nebula Test                         ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   Cygnus Mosaic                                ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR -
+   Dust vdB158                                  ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   Dusty Clouds B8                              ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   Dusty Galaxies                               ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Heart and Soul                               ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Helping Hand LDN1357 Wide Field              ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Holmberg II                                  ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Horizontal Mosaic Fun                        ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Hyades Cluster                               ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   Iam Ori Molecular Ring                       ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   LDN 1228                                     ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   LDN457 Dusty Mosaic                          ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   LDN815                                       ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   Lion and Friends                             ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Lobster Claw and Friends                     ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Lyra                                         ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR -
+   Monkey Head and Friends                      ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   North America Nebula                         ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Orion Mosaic M42                             ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Orion Nebula M42                             ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   Pegasus Mosaic Sh2-122                       ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   Polaris C1                                   ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   Question Mark Nebula NGC7822                 ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Rho Ophiuchi Mosaic IC4603                   ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   Rosette and Christmas                        ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Seagull and Friends                          ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Seagull Nebula IC2177                        ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   SH2-140                                      ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   Sh2-216 and Sh2-221                          ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR -
+   Sh2-245 Mosaic                               ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Sh2-310                                      ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   SNR G028.6-00.1                              ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR -
+   SNR G180.0-01.7                              ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   SNR G65.3+5.7                                ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   SNR Sh2-91                                   ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR -
+   Spaghetti to Sister Mosaic                   ALPT 4   LeXtr 4   UVIR 5  ->  ALPT 4   LeXtr -   UVIR 5
+   Spiders and Frogs LexTr                      ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR -
+   Triangulum Mosaic M33                        ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   Witch Head Nebula NGC1909                    ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   projects whose dither changes: 0 of 50
+
+== C8E@f10.0+ZWO ASI2600MM Pro ==
+   projects 170 -> 85   (sets merged/renamed 85, duplicate targets joined 87, mixed states resolved 27)
+   dither after every, per template:  L 15   R 15   G 15   B 15   S 5   H 5   O 5
+   project                                      dither BEFORE (project)        dither AFTER (template)   [* = changes; - = group has no plans]
+   Abell 31                                     LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Abell 6                                      LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   AL Hubble Bodes Galaxy M81                   LRGB 15   SHO 5            ->  LRGB -   SHO -
+   AL Hubble C25                                LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   AL Hubble C39                                LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   AL Hubble C46                                LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   AL Hubble C48                                LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   AL Hubble C58                                LRGB 15   SHO 5            ->  LRGB -   SHO -
+   AL Hubble C7                                 LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   AL Hubble Jupiter's Ghost Nebula C59         LRGB 15   SHO 5            ->  LRGB -   SHO -
+   AL Hubble Jupiters Ghost Nebula C59          LRGB 15   SHO 5            ->  LRGB -   SHO -
+   AL Hubble M1                                 LRGB 15   SHO 5            ->  LRGB -   SHO -
+   AL Hubble M43                                LRGB 15   SHO 5            ->  LRGB -   SHO -
+   AL Hubble M46                                LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   AL Hubble M48                                LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   AL Hubble M67                                LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   AL Hubble M78                                LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Antennae Galaxies NGC4038 NGC4039            LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Barnard 39                                   LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Barred Spirial Galaxy NGC3359                LRGB 15   SHO 5            ->  LRGB -   SHO -
+   BFS17 BFS18 BFS19 IC1470                     LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Blob near Christmas Tree                     LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Bubble near Heart                            LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Camel's Eye Nebula NGC1501                   LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Camels Eye Nebula NGC1501                    LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Cat's Paw Nebula NGC6334                     LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Cats Paw Nebula NGC6334                      LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Cleopatras Eye NGC1535                       LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Clusters StDr43                              LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Coddington's Nebula IC2574                   LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Coddingtons Nebula IC2574                    LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Coma Cluster Core Mosaic                     LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Cosmic Bat Nebula NGC1788                    LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Dark Nebula B174                             LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Double Bubble Nebula NGC2371                 LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   DSH J2238.1+6357                             LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Dwarf and Odd Spiral UGC7577 and UGC7608     LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Edge On Galaxies                             LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Elliptical Galaxy NGC4365 and Friends        LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Emission Nebula NGC1491                      LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Fireworks Galaxy C12                         LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Flying Frog B163                             LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Fried Egg Galaxy NGC7742                     LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Galaxies NGC4535 and NGC4560                 LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Galaxy NGC2404                               LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Gulf of Mexico                               LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Helping Hand LDN1357                         LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Hockey Stick Galaxy NGC4656                  LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Hubbles Variable Nebula NGC2261              LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Interacting Galaxies NGC4490 and NGC4485     LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   LDN1320                                      LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   LDN1372                                      LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Leaping Frog B163                            LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Leo Dwarf Irregular Galaxy Leo A             LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   M46 with PK 231+4.2                          LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Medusa Nebula Sh2-274                        LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Mirror Galaxy M100                           LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Moldy Strawberry Sh2-263                     LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Nebula near Christmas Tree                   LRGB 15   SHO 5            ->  LRGB -   SHO -
+   NGC4618 SG                                   LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   NGC5247 SG                                   LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   NGC5957 with SN2025fvw                       LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Pizza Deliver LDN1102                        LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Planetary Nebula NGC7139                     LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Planetary Nebula PK 102-2.1                  LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Question Mark NGC7822                        LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Random Patch Test                            LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Rosette Nebula NGC2244                       LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Saturn Nebula NGC7009                        LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Sh2 146                                      LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Sh2 263                                      LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Sh2-200                                      LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Skull Nebula NGC246                          LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   SNR G111.7-02.1                              LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   SNR G116.9+00.2 Mosaic                       LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Spaghetti Nebula Sh2-240                     LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Spiral Galaxy NGC2805 and Friends            LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Spiral Galaxy NGC3184                        LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Spiral Galaxy NGC4559                        LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Sunflower Galaxy M63                         LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Twisted Galaxy NGC3718                       LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Virgo Cluster Pinwheel M99                   LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Wizard Nebula Sh2-142                        LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   WR124 and Merrills Star M1-67                LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   WR152                                        LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   projects whose dither changes: 0 of 85
+
+== DWARFIII@f4.3+DWARFIII ==
+   projects 62 -> 31   (sets merged/renamed 31, duplicate targets joined 31, mixed states resolved 21)
+   dither after every, per template:  Astro 0   Dual-Band 0
+   project                                      dither BEFORE (project)        dither AFTER (template)   [* = changes; - = group has no plans]
+   Bubble                                       Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Butterfly                                    Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Caldwell 1                                   Astro 0   Dual-Band 0      ->  Astro 0   Dual-Band -
+   California                                   Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Cocoon                                       Astro 0   Dual-Band 0      ->  Astro 0   Dual-Band 0
+   Dark Fingers                                 Astro 0   Dual-Band 0      ->  Astro 0   Dual-Band -
+   Dark Streamer                                Astro 0   Dual-Band 0      ->  Astro 0   Dual-Band -
+   Elephant's Trunk                             Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Elephants Trunk                              Astro 0   Dual-Band 0      ->  Astro -   Dual-Band -
+   Flaming Star                                 Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Heart                                        Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   June - Caldwell 45                           Astro 0   Dual-Band 0      ->  Astro -   Dual-Band -
+   June - M 101                                 Astro 0   Dual-Band 0      ->  Astro -   Dual-Band -
+   June - M 3                                   Astro 0   Dual-Band 0      ->  Astro -   Dual-Band -
+   June - M 5                                   Astro 0   Dual-Band 0      ->  Astro -   Dual-Band -
+   Lobster Claw                                 Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   May -  M 53                                  Astro 0   Dual-Band 0      ->  Astro -   Dual-Band -
+   May - Caldwell 32                            Astro 0   Dual-Band 0      ->  Astro -   Dual-Band -
+   May - M 51                                   Astro 0   Dual-Band 0      ->  Astro -   Dual-Band -
+   May - M 64                                   Astro 0   Dual-Band 0      ->  Astro -   Dual-Band -
+   North America                                Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Pacman                                       Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Pinwheel                                     Astro 0   Dual-Band 0      ->  Astro 0   Dual-Band -
+   Question Mark                                Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Seagull                                      Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Seven Sisters                                Astro 0   Dual-Band 0      ->  Astro 0   Dual-Band -
+   SNR G065.3+05.7                              Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Soul                                         Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   Tulip                                        Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   vdB 62                                       Astro 0   Dual-Band 0      ->  Astro 0   Dual-Band -
+   Wizard                                       Astro 0   Dual-Band 0      ->  Astro -   Dual-Band 0
+   projects whose dither changes: 0 of 31
+
+== SQA55@f5.3+AP26CC ==
+   projects 42 -> 14   (sets merged/renamed 14, duplicate targets joined 30, mixed states resolved 9)
+   dither after every, per template:  UVIR 15   LeXtr 4
+   project                                      dither BEFORE (project)        dither AFTER (template)   [* = changes; - = group has no plans]
+   Andromeda Galaxy M31                         ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR -
+   Bodes and Cigar Galaxies                     ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR -
+   Cocoon Nebula                                ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   Crescent and Tulip Nebulas                   ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR -
+   Dark Hand                                    ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   Dust near Sh2-126                            ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   Elephants Trunk Nebula                       ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR -
+   Ghost Nebula                                 ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR -
+   Iris Nebula NGC7023                          ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   Kemble 3                                     ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR -
+   North America Nebula                         ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR -
+   Sea Life Sh2-129 B150                        ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR -
+   Triangulum Galaxy M33                        ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR -
+   Witch Head Nebula                            ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR -
+   projects whose dither changes: 0 of 14
+
+== SQA55@f4.8+ZWO ASI2600MM Pro ==
+   projects 30 -> 15   (sets merged/renamed 15, duplicate targets joined 15, mixed states resolved 2)
+   dither after every, per template:  L 15   R -1   G -1   B -1   O -1   S -1   H 5   L no avoid -1
+   project                                      dither BEFORE (project)        dither AFTER (template)   [* = changes; - = group has no plans]
+   Amas de l'Ecu de Sobieski                    LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Andromeda Galaxy M31                         LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Beehive Cluster M44                          LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Blue Horsehead                               LRGB 15   SHO 5            ->  LRGB 15   SHO 5
+   Bode's and Cigar and Coddington's            LRGB 15   SHO 5            ->  LRGB -   SHO 5
+   Brocchi's Cluster                            LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Butterfly Clsuter M6                         LRGB 15   SHO 5            ->  LRGB -   SHO -
+   C67 and Dust                                 LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Jellyfish Nebula Sh2-248                     LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Lagoon and Friends M8                        LRGB 15   SHO 5            ->  LRGB -   SHO -
+   LND1311 and LDN1321                          LRGB 15   SHO 5            ->  LRGB 15   SHO -
+   Pollux 10                                    LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Pollux 2                                     LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Pollux 9                                     LRGB 15   SHO 5            ->  LRGB -   SHO -
+   Sagittarius Cluster M22                      LRGB 15   SHO 5            ->  LRGB -   SHO -
+   projects whose dither changes: 0 of 15
+
+== C8H@f1.9+AP26CC ==
+   projects 39 -> 13   (sets merged/renamed 13, duplicate targets joined 26, mixed states resolved 0)
+   dither after every, per template:  UVIR 5   LeXtr 4   ALPT -1
+   project                                      dither BEFORE (project)        dither AFTER (template)   [* = changes; - = group has no plans]
+   Chaos LDN914                                 ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   Flaming Star and Tadpole                     ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   HDW3                                         ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   LDN1531                                      ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   M 45                                         ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr -   UVIR 5
+   Rotten Fish Nebula LDN1251                   ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   Sh2-124                                      ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   Sh2-135                                      ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   Sh2-222                                      ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   Sh2-263                                      ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   Sh2-282 and Sh2-284                          ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   SNR G116.9+00.2                              ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   SNR G119.5+10.2                              ALPT 4   LeXtr 4   UVIR 5  ->  ALPT -   LeXtr 4   UVIR 5
+   projects whose dither changes: 0 of 13
+

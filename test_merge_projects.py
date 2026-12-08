@@ -125,6 +125,18 @@ class MergeTests(unittest.TestCase):
         p = make(PAIR); c = sqlite3.connect(p); c.execute("insert into exposuretemplate values (5,'P','B','B',-1)"); c.commit(); c.close()
         rc, text = self.go(p, apply=True); self.assertEqual(q(p, "select ditherevery from exposuretemplate where name='B'"), [(-1,)]); self.assertIn("still at -1", text)
 
+    def test_empty_name_projects_skipped(self):
+        p = make(PAIR + "insert into project values (20,'P','+LRGB',0,0,15,0,30,0,0,0,0,1,0,0,0),(21,'P','+SHO',0,0,5,0,30,0,0,0,0,1,0,0,0);")
+        rc, text = self.go(p, apply=True)
+        self.assertEqual(rc, 0); self.assertIn("empty target name", text)
+        self.assertEqual(q(p, "select count(*) from project where name in ('+LRGB','+SHO')"), [(2,)])
+
+    def test_report_lists_before_and_after_by_project(self):
+        p = make(PAIR); rc, text = self.go(p)
+        self.assertIn("== ", text); self.assertIn("LRGB 15", text); self.assertIn("SHO 5", text)
+        line = next(l for l in text.splitlines() if l.strip().startswith("M1 "))
+        self.assertIn("LRGB 15   SHO 5", line); self.assertIn("->  LRGB 15   SHO 5", line)         # preserved, no asterisk
+
     def test_unknown_schema_refused(self):
         p = make(PAIR); c = sqlite3.connect(p); c.execute("pragma user_version=99"); c.close()
         rc, text = self.go(p, apply=True); self.assertEqual(rc, 2)

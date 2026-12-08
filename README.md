@@ -30,7 +30,7 @@ If no `.profile` file with that id is found (or its targets folder is missing) y
 Screenshots: `docs/`. Tests: `py -m unittest test_store`.
 
 ## merge_projects.py (host script)
-Standalone, stdlib only. Merges `Name+LRGB` / `Name+SHO` (any group suffix used by 3+ projects in a profile) into one project per target and gives every exposure template an explicit *Dither After Every* (taken from the projects that use it, so the effective dither is preserved; majority wins and conflicts are listed). Dry run by default.
+Standalone, stdlib only. Merges `Name+LRGB` / `Name+SHO` (any group suffix used by 3+ projects in a profile) into one project per target and gives every exposure template an explicit *Dither After Every* (taken from the projects that use it, so the effective dither is preserved; majority wins and conflicts are listed). Dry run by default; the report has a summary per profile, the per-template dither after, and every project by name with its dither before (per group, from the project) and after (per group, from the templates its plans use; `*` = changes, `-` = that group has no plans). `--changes-only` lists just the projects that change.
 
     py merge_projects.py                       # dry run on %LocalAppData%\NINA\SchedulerPlugin\schedulerdb.sqlite
     py merge_projects.py --apply               # backup to schedulerdb-backups\, then one transaction

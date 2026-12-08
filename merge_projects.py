@@ -110,6 +110,9 @@ def merge_profile(conn, profile_id, groups, log, verbose):
     for base, members in sets.items():
         if len(members) == 1 and members[0]["name"] == base:
             continue                                   # nothing to do
+        if not base.strip():
+            log["notes"].append(f"  skipped projects with an empty target name: {[m['name'] for m in members]} (delete them in the plugin if unused)")
+            continue
         members.sort(key=lambda r: (-plan_counts.get(r["Id"], 0), r["Id"]))
         surv, others = members[0], members[1:]
         sid = surv["Id"]
@@ -183,6 +186,49 @@ def verify(conn, pre_plans, pre_effective, log):
     return problems
 
 
+def snapshot(conn, pid, groups):
+    """{base: [dict(name, group, dither, plans)]} for one profile, before anything changes."""
+    plans = collections.defaultdict(list)
+    for pr, ep in conn.execute("select t.projectid, ep.Id from exposureplan ep join target t on t.Id=ep.targetid"):
+        plans[pr].append(ep)
+    out = collections.defaultdict(list)
+    for r in conn.execute("select Id, name, ditherevery from project where profileid=? order by name", (pid,)):
+        base, g = split_group(r["name"], groups)
+        out[base].append({"name": r["name"], "group": g, "dither": r["ditherevery"], "plans": plans.get(r["Id"], [])})
+    return out
+
+
+def group_key(m):
+    return (m["group"] != "LRGB", m["group"] or "")
+
+
+def profile_report(label, snap, post_eff, stats, templates, before_proj, after_proj, changes_only):
+    """Lines for one profile: summary, template dither after, then every project (by name) with dither before -> after per group."""
+    lines = [f"== {label} ==",
+             f"   projects {before_proj} -> {after_proj}   (sets merged/renamed {stats['sets']}, duplicate targets joined {stats['targets_joined']}, "
+             f"mixed states resolved {stats['state_mixed']})",
+             "   dither after every, per template:  " + "   ".join(f"{n} {d}" for n, d in templates)]
+    rows, changed = [], 0
+    for base in sorted(snap, key=str.casefold):
+        before, after, star = [], [], False
+        for m in sorted(snap[base], key=group_key):
+            g = m["group"] or "-"
+            vals = sorted({post_eff[p] for p in m["plans"] if p in post_eff})
+            before.append(f"{g} {m['dither']}")
+            if not vals:
+                after.append(f"{g} -"); continue
+            mark = "*" if vals != [m["dither"]] else ""
+            star = star or bool(mark)
+            after.append(f"{g} {'/'.join(map(str, vals))}{mark}")
+        changed += star
+        if star or not changes_only:
+            rows.append(f"   {(base or '(empty name)')[:44]:<44} {'   '.join(before):<26} ->  {'   '.join(after)}")
+    lines.append(f"   {'project':<44} {'dither BEFORE (project)':<26}     dither AFTER (template)   [* = changes; - = group has no plans]")
+    lines += rows
+    lines.append(f"   projects whose dither changes: {changed} of {len(snap)}")
+    return lines
+
+
 def profile_names(config):
     try:
         import json
@@ -192,7 +238,7 @@ def profile_names(config):
         return {}
 
 
-def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=True, verbose=False, force=False, out=print, config=None, unused_dither=None):
+def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=True, verbose=False, force=False, out=print, config=None, unused_dither=None, changes_only=False):
     v = conn.execute("pragma user_version").fetchone()[0]
     if v not in KNOWN_USER_VERSIONS and not force:
         out(f"scheduler DB user_version {v} is not one this script was verified against ({sorted(KNOWN_USER_VERSIONS)}); use --force to override")
@@ -208,7 +254,10 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
     pre_plans = conn.execute("select count(*) from exposureplan").fetchone()[0]
     pre_eff = effective_dither(conn)
     pre_proj = conn.execute("select count(*) from project").fetchone()[0]
+    gmap = {pid: infer_groups(conn, pid, groups) for pid in profiles}
+    snaps = {pid: snapshot(conn, pid, gmap[pid]) for pid in profiles}
     start = conn.total_changes
+    report, stats = [], {}
     backup = None
     try:
         if apply:  # consistent pre-image of the untouched file, before anything is changed
@@ -224,8 +273,15 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
             if dither: dither_to_templates(conn, pid, log, label, unused_dither)
         if merge:
             for pid in profiles:
-                merge_profile(conn, pid, infer_groups(conn, pid, groups), log, verbose)
+                c0 = {k: v for k, v in log.items() if isinstance(v, int)}
+                merge_profile(conn, pid, gmap[pid], log, verbose)
+                stats[pid] = {k: log[k] - c0.get(k, 0) for k in ("sets", "targets_joined", "state_mixed")}
         problems = verify(conn, pre_plans, pre_eff, log)
+        post_eff = effective_dither(conn)
+        for pid, (label, b) in zip(profiles, [(l, b) for l, b in log["profiles"]]):
+            tpl = [(r[0], r[1]) for r in conn.execute("select name, ditherevery from exposuretemplate where profileid=? order by Id", (pid,))]
+            report += profile_report(label, snaps[pid], post_eff, stats.get(pid, {"sets": 0, "targets_joined": 0, "state_mixed": 0}), tpl, b,
+                                     conn.execute("select count(*) from project where profileid=?", (pid,)).fetchone()[0], changes_only) + [""]
         post_proj = conn.execute("select count(*) from project").fetchone()[0]
         log["profiles"] = [(l, b, conn.execute("select count(*) from project where profileid=?", (pid,)).fetchone()[0]) for (l, b), pid in zip(log["profiles"], profiles)]
         if conn.total_changes > start:
@@ -244,14 +300,12 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
         out(f"ABORTED, nothing written: {e}")
         return 3
     # report
-    out(f"{'APPLIED' if apply else 'DRY RUN (nothing written)'}: {db}")
+    out(f"{'APPLIED' if apply else 'DRY RUN (nothing written; add --apply to write)'}: {db}")
     out(f"  projects {pre_proj} -> {post_proj}   ({log['sets']} sets merged/renamed, {log['projects_deleted']} projects removed, "
         f"{log['targets_joined']} duplicate targets joined, {log['targets_moved']} targets moved)")
     out(f"  mixed project states resolved: {log['state_mixed']}; empty duplicate plans dropped: {log['empty_plans_dropped']}; "
         f"override/cadence rows removed: {log['order_rows_deleted']}")
-    for l, b, a_ in log["profiles"]: out(f"    {l}: projects {b} -> {a_}")
     out(f"  exposure templates given an explicit dither: {len(log['dither_set'])}")
-    for l in log["dither_set"]: out(l)
     if log["unresolved"]:
         out(f"  templates still at -1 (unused, so no effect today; set them in the plugin or pass --unused-dither N): {len(log['unresolved'])}")
         for l in log["unresolved"]: out(l)
@@ -262,6 +316,8 @@ def _run(conn, db, apply=False, profile=None, groups=None, merge=True, dither=Tr
     for l in log["notes"][:40]: out(l)
     if len(log["notes"]) > 40: out(f"  ... {len(log['notes']) - 40} more notes")
     for l in log["verbose"]: out(l)
+    out("")
+    for l in report: out(l)
     return 0
 
 
@@ -284,11 +340,12 @@ def main(argv=None):
     ap.add_argument("--verbose", action="store_true"); ap.add_argument("--force", action="store_true")
     ap.add_argument("--config", default=os.path.expandvars(r"%Dropbox%\Family Room\Astrophotography\Data\database-config.json"),
                     help="database-config.json, only used to print profile names")
+    ap.add_argument("--changes-only", action="store_true", help="in the per-profile project tables list only projects whose dither changes")
     ap.add_argument("--unused-dither", type=int, help="dither value for templates no exposure plan uses (default: leave them at -1)")
     a = ap.parse_args(argv)
     if not os.path.isfile(a.db):
         print(f"scheduler DB not found: {a.db}"); return 2
-    return run(a.db, a.apply, a.profile, a.groups.split(",") if a.groups else None, not a.no_merge, not a.no_dither, a.verbose, a.force, config=a.config, unused_dither=a.unused_dither)
+    return run(a.db, a.apply, a.profile, a.groups.split(",") if a.groups else None, not a.no_merge, not a.no_dither, a.verbose, a.force, config=a.config, unused_dither=a.unused_dither, changes_only=a.changes_only)
 
 
 if __name__ == "__main__":
