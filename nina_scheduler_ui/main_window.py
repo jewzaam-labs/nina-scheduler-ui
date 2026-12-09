@@ -1,4 +1,4 @@
-"""The target list window: renders the model and hands every action to the controller."""
+"""The target list window: renders the model, hands actions to the controller."""
 
 import tkinter as tk
 from tkinter import ttk
@@ -29,7 +29,13 @@ HELP = (
 )
 RIGHT = ("done", "hours", "left")  # numeric columns are right-justified
 FORM_COLUMNS = (50, 70, 80, 90, 90, 90, 90)  # minimum widths of the detail form
-FORM_HEADS = ((2, "Progress"), (3, "Desired"), (4, "Remaining"), (5, "Desired"), (6, "Remaining"))
+FORM_HEADS = (
+    (2, "Progress"),
+    (3, "Desired"),
+    (4, "Remaining"),
+    (5, "Desired"),
+    (6, "Remaining"),
+)
 DEFAULT_GEOMETRY = "1100x800"
 
 
@@ -91,9 +97,9 @@ class MainWindow:
             ("with plans only", self.plans_only),
             ("show inactive", self.show_inactive),
         ):
-            ttk.Checkbutton(
-                bar, text=text, variable=var, command=self.on_filter
-            ).pack(side="left", padx=8)
+            ttk.Checkbutton(bar, text=text, variable=var, command=self.on_filter).pack(
+                side="left", padx=8
+            )
         self.search = tk.StringVar()
         self.search.trace_add("write", lambda *a: self.on_filter())
         ttk.Entry(bar, textvariable=self.search, width=24).pack(side="left")
@@ -309,7 +315,9 @@ class MainWindow:
         for i, fn in enumerate(fl):
             self.fw[fn] = self._form_row(i, fn)
         tk.Label(
-            self.form, text="Type in the white boxes to set the desired images.", fg=GREY
+            self.form,
+            text="Type in the white boxes to set the desired images.",
+            fg=GREY,
         ).grid(row=len(fl) + 2, column=0, columnspan=7, sticky="w", pady=(8, 0))
 
     def _show_cell(self, w, fn, r):

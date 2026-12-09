@@ -21,7 +21,9 @@ def parse_args(argv=None):
         default=config.DEFAULT_PATH,
         help="app config file, created with defaults on first run",
     )
-    ap.add_argument("--db", help="scheduler database, overrides the config for this run")
+    ap.add_argument(
+        "--db", help="scheduler database, overrides the config for this run"
+    )
     ap.add_argument(
         "--nina-profiles",
         help="NINA profiles folder, overrides the config for this run",
@@ -61,9 +63,7 @@ def open_store(a):
         cfg["scheduler_db"] = a.db
     if a.nina_profiles:
         cfg["nina_profiles_dir"] = a.nina_profiles
-    store = st.Store(
-        cfg["scheduler_db"], force=a.force, settings=cfg, dryrun=a.dryrun
-    )
+    store = st.Store(cfg["scheduler_db"], force=a.force, settings=cfg, dryrun=a.dryrun)
     return cfg, store
 
 

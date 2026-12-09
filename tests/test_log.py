@@ -17,7 +17,11 @@ class LogTests(unittest.TestCase):
         self.d = tempfile.mkdtemp()
 
     def test_levels(self):
-        for kw, level in (({}, logging.INFO), ({"debug": True}, logging.DEBUG), ({"quiet": True}, logging.WARNING)):
+        for kw, level in (
+            ({}, logging.INFO),
+            ({"debug": True}, logging.DEBUG),
+            ({"quiet": True}, logging.WARNING),
+        ):
             log.setup_logging(**kw)
             self.assertEqual(logging.getLogger().level, level)
 
@@ -45,7 +49,9 @@ class LogTests(unittest.TestCase):
     def test_dryrun_lines_survive_quiet(self):
         log.setup_logging(quiet=True)
         self.assertTrue(log.DRYRUN_LEVEL > logging.WARNING)
-        self.assertEqual(log.dryrun(logging.getLogger("x"), "write y"), "[DRYRUN] Would write y")
+        self.assertEqual(
+            log.dryrun(logging.getLogger("x"), "write y"), "[DRYRUN] Would write y"
+        )
 
     def test_resolve_path_is_absolute(self):
         self.assertTrue(os.path.isabs(log.resolve_path("~/x.log")))

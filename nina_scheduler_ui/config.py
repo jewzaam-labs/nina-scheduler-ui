@@ -1,5 +1,9 @@
-"""App configuration: where the scheduler database and the NINA profiles are, and which profiles are on.
-Separate from state.json (sort order, window size). Default file: %LocalAppData%\\nina-scheduler-ui\\config.json. Stdlib only."""
+"""App configuration: where the scheduler database and the NINA profiles are,
+and which profiles are on.
+
+Separate from state.json (sort order, window size). Default file:
+%LocalAppData%/nina-scheduler-ui/config.json. Stdlib only."""
+
 import json
 import logging
 import os
@@ -14,14 +18,19 @@ DEFAULT_PATH = os.path.join(LOCAL, "nina-scheduler-ui", "config.json")
 DEFAULT_STATE_PATH = os.path.join(LOCAL, "nina-scheduler-ui", "state.json")
 
 DEFAULTS = {
-    "scheduler_db": os.path.join(LOCAL, "NINA", "SchedulerPlugin", "schedulerdb.sqlite"),   # the Target Scheduler plugin's database
-    "nina_profiles_dir": os.path.join(LOCAL, "NINA", "Profiles"),                           # *.profile files (names, saved-target folders)
-    "profiles": {},               # profile id -> {"enabled": false}; a profile not listed is enabled
+    "scheduler_db": os.path.join(
+        LOCAL, "NINA", "SchedulerPlugin", "schedulerdb.sqlite"
+    ),  # the Target Scheduler plugin's database
+    "nina_profiles_dir": os.path.join(
+        LOCAL, "NINA", "Profiles"
+    ),  # *.profile files (names, saved-target folders)
+    "profiles": {},  # profile id -> {"enabled": false}; a profile not listed is enabled
 }
 
 
 def write_json(path, data, *, dryrun=False):
-    """Write JSON atomically: a crash mid-write leaves the old file, never a truncated one.
+    """Write JSON atomically: a crash mid-write leaves the old file, never a
+    truncated one.
     With dryrun nothing is written; the line is logged instead."""
     if dryrun:
         log.dryrun(logger, f"write {path}")
@@ -34,7 +43,7 @@ def write_json(path, data, *, dryrun=False):
 
 
 def load_state(path):
-    """The remembered window state (sort order, size, last profile); {} when unusable."""
+    """The remembered window state (sort order, size, profile); {} if unusable."""
     try:
         with open(path, encoding="utf-8") as f:
             saved = json.load(f)
@@ -52,7 +61,9 @@ class AppConfig:
 
     @classmethod
     def load(cls, path=DEFAULT_PATH, *, dryrun=False):
-        """Load the config; if the file does not exist, create it with defaults. A file that cannot be used raises ValueError naming the problem."""
+        """Load the config; if the file does not exist, create it with defaults.
+
+        A file that cannot be used raises ValueError naming the problem."""
         try:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
@@ -62,18 +73,37 @@ class AppConfig:
             return cfg
         except (OSError, ValueError) as e:
             raise ValueError(f"cannot read {path}: {e}") from e
-        problem = (not isinstance(data, dict) and "the top level must be an object") or next(
-            (f"'{k}' must be {t.__name__}" for k, t in (("scheduler_db", str), ("nina_profiles_dir", str), ("profiles", dict))
-             if not isinstance(data.get(k, DEFAULTS[k]), t)), None)
+        problem = (
+            not isinstance(data, dict) and "the top level must be an object"
+        ) or next(
+            (
+                f"'{k}' must be {t.__name__}"
+                for k, t in (
+                    ("scheduler_db", str),
+                    ("nina_profiles_dir", str),
+                    ("profiles", dict),
+                )
+                if not isinstance(data.get(k, DEFAULTS[k]), t)
+            ),
+            None,
+        )
         if problem:
             raise ValueError(f"{path}: {problem}")
-        return cls({k: v for k, v in data.items() if k in DEFAULTS}, path=path, dryrun=dryrun)
+        return cls(
+            {k: v for k, v in data.items() if k in DEFAULTS}, path=path, dryrun=dryrun
+        )
 
     def save(self):
         write_json(self.path, self.data, dryrun=self.dryrun)
 
-    def __getitem__(self, key): return self.data[key]
-    def __setitem__(self, key, value): self.data[key] = value
+    def __getitem__(self, key):
+        return self.data[key]
 
-    def enabled(self, pid): return bool(self.data["profiles"].get(pid, {}).get("enabled", True))
-    def set_enabled(self, pid, on): self.data["profiles"][pid] = {"enabled": bool(on)}
+    def __setitem__(self, key, value):
+        self.data[key] = value
+
+    def enabled(self, pid):
+        return bool(self.data["profiles"].get(pid, {}).get("enabled", True))
+
+    def set_enabled(self, pid, on):
+        self.data["profiles"][pid] = {"enabled": bool(on)}

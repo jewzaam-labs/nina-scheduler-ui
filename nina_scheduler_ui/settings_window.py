@@ -110,9 +110,7 @@ class SettingsWindow:
                 w for w, f in (("scheduler", in_db), ("NINA", in_nina)) if f
             )
             mark = CHECKED if self._picks[pid] else UNCHECKED
-            self.tree.insert(
-                "", "end", iid=pid, values=(mark, label, where, pid)
-            )
+            self.tree.insert("", "end", iid=pid, values=(mark, label, where, pid))
         self.tree.bind("<Button-1>", self._click, add="+")
 
     def _click(self, ev):

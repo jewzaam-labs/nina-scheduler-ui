@@ -1,4 +1,5 @@
 """Read NINA profiles and their saved sequencer targets. Stdlib only, read-only."""
+
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -6,7 +7,7 @@ from pathlib import Path
 
 
 def clean_name(name):
-    """Same cleaning your existing script applies: no quote characters in scheduler target names."""
+    """No quote characters in scheduler target names (as the existing script does)."""
     return name.replace('"', "").replace("'", "").strip()
 
 
@@ -21,16 +22,24 @@ def split_panel(name):
 
 
 def parse_target(path):
-    """One saved-target JSON -> dict(name, ra, dec, rotation). ra in hours, dec in degrees."""
+    """One saved-target JSON -> dict(name, ra, dec, rotation); ra hours, dec degrees."""
     with open(path, encoding="utf-8-sig") as f:
         t = json.load(f)["Target"]
     c = t["InputCoordinates"]
     ra = float(c["RAHours"]) + float(c["RAMinutes"]) / 60 + float(c["RASeconds"]) / 3600
-    dec = abs(float(c["DecDegrees"])) + abs(float(c["DecMinutes"])) / 60 + abs(float(c["DecSeconds"])) / 3600
+    dec = (
+        abs(float(c["DecDegrees"]))
+        + abs(float(c["DecMinutes"])) / 60
+        + abs(float(c["DecSeconds"])) / 3600
+    )
     if c.get("NegativeDec"):
         dec = -dec
-    return {"name": clean_name(t["TargetName"]), "ra": ra, "dec": dec,
-            "rotation": float(t.get("PositionAngle") or 0)}
+    return {
+        "name": clean_name(t["TargetName"]),
+        "ra": ra,
+        "dec": dec,
+        "rotation": float(t.get("PositionAngle") or 0),
+    }
 
 
 def _local(tag):
@@ -38,17 +47,24 @@ def _local(tag):
 
 
 def profile_header(path):
-    """(profile id, name, saved-targets folder) from one *.profile file, or None if it is not a usable profile."""
+    """(profile id, name, saved-targets folder) from a *.profile file, else None."""
     try:
         top = {_local(c.tag): c for c in ET.parse(path).getroot()}
-        folder = next((c.text for c in top["SequenceSettings"] if _local(c.tag) == "SequencerTargetsFolder"), None)
+        folder = next(
+            (
+                c.text
+                for c in top["SequenceSettings"]
+                if _local(c.tag) == "SequencerTargetsFolder"
+            ),
+            None,
+        )
         return top["Id"].text, (top["Name"].text if "Name" in top else ""), folder
     except (ET.ParseError, KeyError, OSError, StopIteration):
         return None
 
 
 def nina_profiles(profiles_dir):
-    """{profile_id: {"name", "folder"}} for every *.profile in profiles_dir (no targets are read)."""
+    """{profile_id: {"name", "folder"}} for every *.profile (no targets are read)."""
     if not profiles_dir or not Path(profiles_dir).is_dir():
         return {}
     heads = (profile_header(p) for p in sorted(Path(profiles_dir).glob("*.profile")))
@@ -56,7 +72,7 @@ def nina_profiles(profiles_dir):
 
 
 def load_folder(folder):
-    """Parse every saved-target JSON under a folder -> {"folder", "targets", "errors"}."""
+    """Parse every saved-target JSON in a folder -> {"folder", "targets", "errors"}."""
     out = {"folder": folder, "targets": [], "errors": []}
     if folder and Path(folder).is_dir():
         for j in sorted(Path(folder).rglob("*.json")):
@@ -68,5 +84,9 @@ def load_folder(folder):
 
 
 def discover(profiles_dir):
-    """{profile_id: {"name", "folder", "targets", "errors"}} for every *.profile in profiles_dir, with its saved targets read."""
-    return {pid: {"name": p["name"], **load_folder(p["folder"])} for pid, p in nina_profiles(profiles_dir).items()}
+    """{profile_id: {"name", "folder", "targets", "errors"}} for every *.profile,
+    with its saved targets read."""
+    return {
+        pid: {"name": p["name"], **load_folder(p["folder"])}
+        for pid, p in nina_profiles(profiles_dir).items()
+    }

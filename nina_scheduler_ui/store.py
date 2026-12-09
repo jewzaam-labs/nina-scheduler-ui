@@ -1,4 +1,7 @@
-"""Data layer for the scheduler UI: read target rows, apply edits. No UI code, stdlib only."""
+"""Data layer for the scheduler UI: read target rows, apply edits.
+
+No UI code, stdlib only."""
+
 import collections
 import logging
 import sqlite3
@@ -11,20 +14,51 @@ from nina_scheduler_ui.nina_targets import nina_profiles, norm, split_panel
 
 logger = logging.getLogger(__name__)
 KNOWN_USER_VERSIONS = {23}  # verified schema; anything else needs force=True
-# Rule weights every project gets (the values your existing projects carry; the plugin stores them x100)
-WEIGHTS = (("Meridian Window Priority", 75), ("Mosaic Completion", 0), ("Percent Complete", 20), ("Project Priority", 100),
-           ("Setting Soonest", 50), ("Target Switch Penalty", 33), ("Meridian Flip Penalty", 0), ("Smart Exposure Order", 0))
-GUID_TABLES = ("project", "target", "exposureplan", "exposuretemplate", "acquiredimage", "profilepreference")
-DEFAULT_STATES = (0, 1)     # draft, active; 2/3 are your processing stages
+# Rule weights every project gets (the values the existing projects carry;
+# the plugin stores them x100)
+WEIGHTS = (
+    ("Meridian Window Priority", 75),
+    ("Mosaic Completion", 0),
+    ("Percent Complete", 20),
+    ("Project Priority", 100),
+    ("Setting Soonest", 50),
+    ("Target Switch Penalty", 33),
+    ("Meridian Flip Penalty", 0),
+    ("Smart Exposure Order", 0),
+)
+GUID_TABLES = (
+    "project",
+    "target",
+    "exposureplan",
+    "exposuretemplate",
+    "acquiredimage",
+    "profilepreference",
+)
+DEFAULT_STATES = (0, 1)  # draft, active; 2/3 are your processing stages
 STATES_SQL = ",".join(map(str, DEFAULT_STATES))
-NEW_PROJECT = {"minimumtime": 30, "minimumaltitude": 0, "usecustomhorizon": 1, "horizonoffset": 0, "meridianwindow": 0,
-               "filterswitchfrequency": 0, "enablegrader": 0, "ditherevery": 0}   # used only when a profile has no project to copy
+NEW_PROJECT = {
+    "minimumtime": 30,
+    "minimumaltitude": 0,
+    "usecustomhorizon": 1,
+    "horizonoffset": 0,
+    "meridianwindow": 0,
+    "filterswitchfrequency": 0,
+    "enablegrader": 0,
+    "ditherevery": 0,
+}  # used only when a profile has no project to copy
 NEW_TARGET = {"active": 1, "epochcode": 2, "roi": 100}
+
+
+def _moved(have, found):
+    """True when NINA's coordinates differ from the scheduler's."""
+    return any(abs((have[a] or 0) - found[a]) > 1e-6 for a in ("ra", "dec", "rotation"))
 
 
 class Store:
     def __init__(self, db_path, *, force=False, settings=None, dryrun=False):
-        self.dryrun = dryrun   # True: every write is logged as "[DRYRUN] Would ..." and skipped
+        self.dryrun = (
+            dryrun  # True: every write is logged as "[DRYRUN] Would ..." and skipped
+        )
         self.db_path = Path(db_path)
         if not self.db_path.is_file():  # sqlite would silently create an empty DB
             raise FileNotFoundError(f"scheduler DB not found: {self.db_path}")
@@ -37,8 +71,12 @@ class Store:
             raise RuntimeError(f"cannot read scheduler DB {self.db_path}: {e}") from e
         if v not in KNOWN_USER_VERSIONS and not force:
             self.conn.close()
-            raise RuntimeError(f"scheduler DB user_version {v} not verified (expected {sorted(KNOWN_USER_VERSIONS)})")
-        self.settings = settings   # AppConfig, or None (only the profile enable switch and NINA names need it)
+            raise RuntimeError(
+                f"scheduler DB user_version {v} not verified "
+                f"(expected {sorted(KNOWN_USER_VERSIONS)})"
+            )
+        # AppConfig, or None (only the profile enable switch and NINA names need it)
+        self.settings = settings
         self.nina = nina_profiles(settings["nina_profiles_dir"]) if settings else {}
 
     # ---- reading -------------------------------------------------------
@@ -47,28 +85,65 @@ class Store:
         return self.nina.get(pid, {}).get("name") or pid
 
     def profiles(self):
-        """[(profile_id, label)] for enabled profiles that have projects, sorted by label. Equal labels get the id appended."""
-        ids = [r[0] for r in self.conn.execute("select distinct profileid from project")]
-        pairs = [(i, self.label(i)) for i in ids if not self.settings or self.settings.enabled(i)]
+        """[(profile_id, label)] for enabled profiles that have projects, sorted by
+        label. Equal labels get the id appended."""
+        ids = [
+            r[0] for r in self.conn.execute("select distinct profileid from project")
+        ]
+        pairs = [
+            (i, self.label(i))
+            for i in ids
+            if not self.settings or self.settings.enabled(i)
+        ]
         count = collections.Counter(label for _, label in pairs)
-        return sorted(((i, label if count[label] == 1 else f"{label} ({i[:8]})") for i, label in pairs), key=lambda x: x[1].casefold())
+        return sorted(
+            (
+                (i, label if count[label] == 1 else f"{label} ({i[:8]})")
+                for i, label in pairs
+            ),
+            key=lambda x: x[1].casefold(),
+        )
 
     def all_profiles(self):
-        """Every profile id known to the scheduler DB or NINA: [(id, label, in_db, in_nina)], enabled or not."""
-        db = {r[0] for r in self.conn.execute("select profileid from project union select profileid from exposuretemplate")}
-        return sorted(((i, self.label(i), i in db, i in self.nina) for i in db | set(self.nina)), key=lambda x: x[1].casefold())
+        """Every profile id known to the scheduler DB or NINA, enabled or not:
+        [(id, label, in_db, in_nina)]."""
+        db = {
+            r[0]
+            for r in self.conn.execute(
+                "select profileid from project "
+                "union select profileid from exposuretemplate"
+            )
+        }
+        return sorted(
+            ((i, self.label(i), i in db, i in self.nina) for i in db | set(self.nina)),
+            key=lambda x: x[1].casefold(),
+        )
 
     def filters(self, profile_id):
         """Exposure template names of a profile, in template order."""
-        return [r[0] for r in self.conn.execute("select name from exposuretemplate where profileid=? order by id", (profile_id,))]
+        return [
+            r[0]
+            for r in self.conn.execute(
+                "select name from exposuretemplate where profileid=? order by id",
+                (profile_id,),
+            )
+        ]
 
     def exposures(self, profile_id):
-        return {r[0]: r[1] for r in self.conn.execute(
-            "select name, defaultexposure from exposuretemplate where profileid=?", (profile_id,))}
+        return {
+            r[0]: r[1]
+            for r in self.conn.execute(
+                "select name, defaultexposure from exposuretemplate where profileid=?",
+                (profile_id,),
+            )
+        }
 
     def rows(self, profile_id, *, show_hidden=False):
-        """One row per target name in the draft/active projects: dict(name, hidden, priority, cells={template: (desired, accepted, exposure_s)})."""
-        q = f"""select p.priority, t.name tname, t.active, et.name fname, ep.desired, ep.accepted, et.defaultexposure
+        """One row per target name in the draft/active projects:
+        dict(name, hidden, priority, cells={template: (desired, accepted, exposure_s)}).
+        """
+        q = f"""select p.priority, t.name tname, t.active, et.name fname,
+                       ep.desired, ep.accepted, et.defaultexposure
                 from project p join target t on t.projectid=p.id
                 left join exposureplan ep on ep.targetid=t.id and ep.exposure<0
                 left join exposuretemplate et on et.id=ep.exposureTemplateId
@@ -76,41 +151,83 @@ class Store:
                 order by t.name collate nocase"""
         out = {}
         for r in self.conn.execute(q, (profile_id,)):
-            row = out.setdefault(r["tname"], {"name": r["tname"], "hidden": True, "priority": r["priority"], "cells": {}})
+            row = out.setdefault(
+                r["tname"],
+                {
+                    "name": r["tname"],
+                    "hidden": True,
+                    "priority": r["priority"],
+                    "cells": {},
+                },
+            )
             row["hidden"] = row["hidden"] and not r["active"]
             row["priority"] = max(row["priority"], r["priority"])
             if r["fname"]:
-                row["cells"][r["fname"]] = (r["desired"] or 0, r["accepted"] or 0, r["defaultexposure"])
+                row["cells"][r["fname"]] = (
+                    r["desired"] or 0,
+                    r["accepted"] or 0,
+                    r["defaultexposure"],
+                )
         return [r for r in out.values() if show_hidden or not r["hidden"]]
 
     def _target_ids(self, profile_id, match):
-        """Ids of the profile's targets (any project state) whose name satisfies match(name)."""
-        return [r[0] for r in self.conn.execute("select t.id, t.name from target t join project p on p.id=t.projectid where p.profileid=?", (profile_id,))
-                if match(r[1])]
+        """Ids of the profile's targets (any project state) whose name satisfies
+        match(name)."""
+        return [
+            r[0]
+            for r in self.conn.execute(
+                "select t.id, t.name from target t "
+                "join project p on p.id=t.projectid where p.profileid=?",
+                (profile_id,),
+            )
+            if match(r[1])
+        ]
 
     def plan_target(self, profile_id, name, filter_name):
-        """(target_id, template_id) for this target and filter template. One project per target: the target is found by name among
-        the profile's draft/active projects; ValueError if it is missing or ambiguous."""
-        ids = [r[0] for r in self.conn.execute(
-            f"select t.id from target t join project p on p.id=t.projectid where p.profileid=? and t.name=? and p.state in ({STATES_SQL})", (profile_id, name))]
-        tpl = self.conn.execute("select id from exposuretemplate where profileid=? and name=?", (profile_id, filter_name)).fetchall()
+        """(target_id, template_id) for this target and filter template.
+
+        One project per target: the target is found by name among the profile's
+        draft/active projects; ValueError if it is missing or ambiguous.
+        """
+        ids = [
+            r[0]
+            for r in self.conn.execute(
+                "select t.id from target t join project p on p.id=t.projectid "
+                "where p.profileid=? and t.name=? "
+                f"and p.state in ({STATES_SQL})",
+                (profile_id, name),
+            )
+        ]
+        tpl = self.conn.execute(
+            "select id from exposuretemplate where profileid=? and name=?",
+            (profile_id, filter_name),
+        ).fetchall()
         if len(ids) != 1:
-            raise ValueError(f"{name}: {len(ids)} draft/active projects hold a target with this name, expected 1")
+            raise ValueError(
+                f"{name}: {len(ids)} draft/active projects hold a target with "
+                "this name, expected 1"
+            )
         if len(tpl) != 1:
             raise ValueError(f"exposure template {filter_name} is missing or ambiguous")
         return ids[0], tpl[0][0]
 
     # ---- writing -------------------------------------------------------
     def _transaction(self, work):
-        """Run work() and commit, bumping the change counter your scripts keep; roll everything back on any error."""
+        """Run work() and commit, bumping the change counter the scripts keep; roll
+        everything back on any error."""
         c = self.conn
         start = c.total_changes
         try:
             result = work()
             if c.total_changes > start:
-                c.execute("create table if not exists db_changes (id integer primary key, change_count integer default 0)")
-                c.execute("""insert into db_changes (id, change_count) values (1, 1)
-                             on conflict (id) do update set change_count = change_count + 1""")
+                c.execute(
+                    "create table if not exists db_changes "
+                    "(id integer primary key, change_count integer default 0)"
+                )
+                c.execute(
+                    "insert into db_changes (id, change_count) values (1, 1) "
+                    "on conflict (id) do update set change_count = change_count + 1"
+                )
             c.commit()
             return result
         except Exception:
@@ -118,7 +235,8 @@ class Store:
             raise
 
     def apply(self, profile_id, changes):
-        """changes: {target_name: {"hidden": bool?, "counts": {template: int}}}. One transaction.
+        """changes: {target_name: {"hidden": bool?, "counts": {template: int}}}.
+        One transaction.
         Returns list of human-readable lines describing what was written."""
         if not changes:
             return []
@@ -127,39 +245,68 @@ class Store:
         return self._transaction(lambda: self._apply(profile_id, changes))
 
     def _apply(self, profile_id, changes):
-        log, c = [], self.conn
+        log = []
         for name, ch in changes.items():
             ids = self._target_ids(profile_id, lambda n: n == name)
             if not ids:
                 raise ValueError(f"target '{name}' not found in profile")
             if "hidden" in ch:
-                c.executemany("update target set active=? where id=?", [(0 if ch["hidden"] else 1, i) for i in ids])
-                log.append(f"{name}: {'hidden' if ch['hidden'] else 'shown'}")
+                self._set_active(name, ids, ch["hidden"], log)
             for fname, count in ch.get("counts", {}).items():
-                count = int(count)
-                if count < 0:
-                    raise ValueError(f"{name}/{fname}: negative count")
-                tid, tpl_id = self.plan_target(profile_id, name, fname)
-                ep = c.execute("select id, desired from exposureplan where targetid=? and exposureTemplateId=? and exposure<0", (tid, tpl_id)).fetchall()
-                if len(ep) > 1:
-                    raise ValueError(f"{name}/{fname}: {len(ep)} default-exposure plans, expected 0 or 1")
-                if ep:
-                    if ep[0][1] != count:
-                        c.execute("update exposureplan set desired=? where id=?", (count, ep[0][0]))
-                        log.append(f"{name}/{fname}: {ep[0][1]} -> {count}")
-                elif count > 0:
-                    c.execute("""insert into exposureplan (profileid, exposure, desired, acquired, accepted, targetid, exposureTemplateId, enabled, guid)
-                                 values (?, -1, ?, 0, 0, ?, ?, 1, ?)""", (profile_id, count, tid, tpl_id, str(uuid.uuid4())))
-                    log.append(f"{name}/{fname}: new plan {count}")
+                self._set_count(profile_id, name, fname, int(count), log)
         return log
 
+    def _set_active(self, name, ids, hidden, log):
+        self.conn.executemany(
+            "update target set active=? where id=?",
+            [(0 if hidden else 1, i) for i in ids],
+        )
+        log.append(f"{name}: {'hidden' if hidden else 'shown'}")
+
+    def _set_count(self, profile_id, name, fname, count, log):
+        """Set one plan's desired count: update it, or create it when there is none."""
+        c = self.conn
+        if count < 0:
+            raise ValueError(f"{name}/{fname}: negative count")
+        tid, tpl_id = self.plan_target(profile_id, name, fname)
+        ep = c.execute(
+            "select id, desired from exposureplan "
+            "where targetid=? and exposureTemplateId=? and exposure<0",
+            (tid, tpl_id),
+        ).fetchall()
+        if len(ep) > 1:
+            raise ValueError(
+                f"{name}/{fname}: {len(ep)} default-exposure plans, expected 0 or 1"
+            )
+        if ep and ep[0][1] != count:
+            c.execute("update exposureplan set desired=? where id=?", (count, ep[0][0]))
+            log.append(f"{name}/{fname}: {ep[0][1]} -> {count}")
+        elif not ep and count > 0:
+            c.execute(
+                """insert into exposureplan (profileid, exposure, desired, acquired,
+                       accepted, targetid, exposureTemplateId, enabled, guid)
+                   values (?, -1, ?, 0, 0, ?, ?, 1, ?)""",
+                (profile_id, count, tid, tpl_id, str(uuid.uuid4())),
+            )
+            log.append(f"{name}/{fname}: new plan {count}")
+
     # ---- NINA sync -------------------------------------------------------
-    def sync_plan(self, profile_id, found):
-        """Compare NINA's saved targets with the scheduler. Returns dict(new, changed, gone)."""
+    def _existing_targets(self, profile_id):
+        """The profile's targets by normalised name (any project state)."""
         have = collections.defaultdict(list)
-        for r in self.conn.execute("""select t.name, t.ra, t.dec, t.rotation, t.active, p.state from target t
-                join project p on p.id=t.projectid where p.profileid=?""", (profile_id,)):
+        for r in self.conn.execute(
+            """select t.name, t.ra, t.dec, t.rotation, t.active, p.state
+               from target t join project p on p.id=t.projectid
+               where p.profileid=?""",
+            (profile_id,),
+        ):
             have[norm(r["name"])].append(r)
+        return have
+
+    def sync_plan(self, profile_id, found):
+        """Compare NINA's saved targets with the scheduler.
+        Returns dict(new, changed, gone)."""
+        have = self._existing_targets(profile_id)
         seen, new, changed = set(), [], []
         for t in found:
             k = norm(t["name"])
@@ -168,53 +315,114 @@ class Store:
             seen.add(k)
             if k not in have:
                 new.append(t)
-            elif any(abs((have[k][0][a] or 0) - t[a]) > 1e-6 for a in ("ra", "dec", "rotation")):
+            elif _moved(have[k][0], t):
                 h = have[k][0]
                 changed.append({**t, "old": (h["ra"], h["dec"], h["rotation"])})
-        gone = sorted({r["name"] for k, rs in have.items() if k not in seen for r in rs if r["active"] and r["state"] in DEFAULT_STATES})
+        gone = sorted(
+            {
+                r["name"]
+                for k, rs in have.items()
+                if k not in seen
+                for r in rs
+                if r["active"] and r["state"] in DEFAULT_STATES
+            }
+        )
         return {"new": new, "changed": changed, "gone": gone}
 
     def apply_sync(self, profile_id, *, create=(), update=(), deactivate=()):
-        """Create targets (one project per target name, created active; mosaic panels share one), update coordinates, deactivate named targets."""
+        """Create targets (one project per target name, created active; mosaic panels
+        share one), update coordinates, deactivate named targets."""
         if self.dryrun:
-            what = f"sync {len(create)} new, {len(update)} moved, {len(deactivate)} inactive"
+            what = (
+                f"sync {len(create)} new, {len(update)} moved, "
+                f"{len(deactivate)} inactive"
+            )
             return [log.dryrun(logger, what)]
-        return self._transaction(lambda: self._apply_sync(profile_id, create, update, deactivate))
+        return self._transaction(
+            lambda: self._apply_sync(profile_id, create, update, deactivate)
+        )
 
     def _apply_sync(self, profile_id, create, update, deactivate):
         c, log, now = self.conn, [], int(time.time())
         for t in create:
             base, panel = split_panel(t["name"])
-            p = c.execute("select id from project where profileid=? and name=?", (profile_id, base)).fetchone()
+            p = c.execute(
+                "select id from project where profileid=? and name=?",
+                (profile_id, base),
+            ).fetchone()
             if p is None:
                 pid = self._new_project(profile_id, base, bool(panel), now)
                 log.append(f"project {base}")
             else:
                 pid = p[0]
-            if not c.execute("select 1 from target where projectid=? and name=?", (pid, t["name"])).fetchone():
-                c.execute("""insert into target (name, active, ra, dec, epochcode, rotation, roi, projectid, guid)
-                             values (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (t["name"], NEW_TARGET["active"], t["ra"], t["dec"], NEW_TARGET["epochcode"],
-                                                                     t["rotation"], NEW_TARGET["roi"], pid, str(uuid.uuid4())))
+            if not c.execute(
+                "select 1 from target where projectid=? and name=?", (pid, t["name"])
+            ).fetchone():
+                c.execute(
+                    "insert into target (name, active, ra, dec, epochcode, rotation, "
+                    "roi, projectid, guid) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        t["name"],
+                        NEW_TARGET["active"],
+                        t["ra"],
+                        t["dec"],
+                        NEW_TARGET["epochcode"],
+                        t["rotation"],
+                        NEW_TARGET["roi"],
+                        pid,
+                        str(uuid.uuid4()),
+                    ),
+                )
             log.append(f"new target {t['name']}")
         for t in update:
             ids = self._target_ids(profile_id, lambda n: norm(n) == norm(t["name"]))
-            c.executemany("update target set ra=?, dec=?, rotation=? where id=?", [(t["ra"], t["dec"], t["rotation"], i) for i in ids])
+            c.executemany(
+                "update target set ra=?, dec=?, rotation=? where id=?",
+                [(t["ra"], t["dec"], t["rotation"], i) for i in ids],
+            )
             log.append(f"coordinates {t['name']}")
         for name in deactivate:
-            c.executemany("update target set active=0 where id=?", [(i,) for i in self._target_ids(profile_id, lambda n: n == name)])
+            c.executemany(
+                "update target set active=0 where id=?",
+                [(i,) for i in self._target_ids(profile_id, lambda n: n == name)],
+            )
             log.append(f"inactive {name}")
         return log
 
     def _new_project(self, profile_id, name, mosaic, now):
-        """Insert a project (state Active, priority 0) copying the most recent project of this profile, else defaults."""
+        """Insert a project (state Active, priority 0) copying the most recent project
+        of this profile, else defaults."""
         c = self.conn
-        sib = c.execute("select * from project where profileid=? order by id desc limit 1", (profile_id,)).fetchone()
-        row = {k: v for k, v in dict(sib).items() if k.lower() != "id"} if sib else dict(NEW_PROJECT)
-        row.update(profileId=profile_id, name=name, state=1, priority=0, createdate=now,
-                   activedate=None, inactivedate=None, isMosaic=int(mosaic), guid=str(uuid.uuid4()))
+        sib = c.execute(
+            "select * from project where profileid=? order by id desc limit 1",
+            (profile_id,),
+        ).fetchone()
+        row = (
+            {k: v for k, v in dict(sib).items() if k.lower() != "id"}
+            if sib
+            else dict(NEW_PROJECT)
+        )
+        row.update(
+            profileId=profile_id,
+            name=name,
+            state=1,
+            priority=0,
+            createdate=now,
+            activedate=None,
+            inactivedate=None,
+            isMosaic=int(mosaic),
+            guid=str(uuid.uuid4()),
+        )
         cols = list(row)
-        cur = c.execute(f"insert into project ({','.join(cols)}) values ({','.join('?' * len(cols))})", [row[k] for k in cols])
-        c.executemany("insert into ruleweight (name, weight, projectid) values (?, ?, ?)", [(w, v, cur.lastrowid) for w, v in WEIGHTS])
+        cur = c.execute(
+            f"insert into project ({','.join(cols)}) "
+            f"values ({','.join('?' * len(cols))})",
+            [row[k] for k in cols],
+        )
+        c.executemany(
+            "insert into ruleweight (name, weight, projectid) values (?, ?, ?)",
+            [(w, v, cur.lastrowid) for w, v in WEIGHTS],
+        )
         return cur.lastrowid
 
     # ---- guids -----------------------------------------------------------
@@ -222,7 +430,9 @@ class Store:
         out = {}
         for t in GUID_TABLES:
             try:
-                n = self.conn.execute(f"select count(*) from {t} where guid is null or guid=''").fetchone()[0]
+                n = self.conn.execute(
+                    f"select count(*) from {t} where guid is null or guid=''"
+                ).fetchone()[0]
             except sqlite3.OperationalError:
                 continue  # table or column absent in this schema version
             if n:
@@ -230,15 +440,24 @@ class Store:
         return out
 
     def backfill_guids(self):
-        """Give every row with an empty guid a new one (what the plugin's own migration did once, at schema 22)."""
+        """Give every row with an empty guid a new one (what the plugin's own
+        migration did once, at schema 22)."""
         todo = self.missing_guids()
         if todo and self.dryrun:
             log.dryrun(logger, f"fill {sum(todo.values())} missing guids")
             return 0
-        return self._transaction(lambda: sum(self._fill(t) for t in todo)) if todo else 0
+        return (
+            self._transaction(lambda: sum(self._fill(t) for t in todo)) if todo else 0
+        )
 
     def _fill(self, table):
         c = self.conn
-        ids = [r[0] for r in c.execute(f"select Id from {table} where guid is null or guid=''")]
-        c.executemany(f"update {table} set guid=? where Id=?", [(str(uuid.uuid4()), i) for i in ids])
+        ids = [
+            r[0]
+            for r in c.execute(f"select Id from {table} where guid is null or guid=''")
+        ]
+        c.executemany(
+            f"update {table} set guid=? where Id=?",
+            [(str(uuid.uuid4()), i) for i in ids],
+        )
         return len(ids)

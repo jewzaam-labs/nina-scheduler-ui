@@ -13,24 +13,37 @@ from nina_scheduler_ui import store as st
 from nina_scheduler_ui.controller import AppController
 
 DB = """
-create table project (Id integer primary key, profileId text, name text, state integer, priority integer,
-  createdate integer, activedate integer, inactivedate integer, ditherevery integer, isMosaic integer default 0, guid text);
-create table target (Id integer primary key, name text, active integer, projectid integer, ra real, dec real,
+create table project (Id integer primary key, profileId text, name text, state
+  integer, priority integer,
+  createdate integer, activedate integer, inactivedate integer, ditherevery integer,
+  isMosaic integer default 0, guid text);
+create table target (Id integer primary key, name text, active integer, projectid
+  integer, ra real, dec real,
   epochcode integer, rotation real, roi real, guid text);
-create table exposuretemplate (Id integer primary key, profileId text, name text, filtername text, defaultexposure real, guid text);
-create table exposureplan (Id integer primary key, profileId text, exposure real, desired integer, acquired integer,
-  accepted integer, targetid integer, exposureTemplateId integer, enabled integer default 1, guid text);
-create table ruleweight (Id integer primary key, name text, weight real, projectid integer);
+create table exposuretemplate (Id integer primary key, profileId text, name text,
+  filtername text, defaultexposure real, guid text);
+create table exposureplan (Id integer primary key, profileId text, exposure real,
+  desired integer, acquired integer,
+  accepted integer, targetid integer, exposureTemplateId integer, enabled integer
+  default 1, guid text);
+create table ruleweight (Id integer primary key, name text, weight real, projectid
+  integer);
 pragma user_version=23;
-insert into project (Id,profileId,name,state,priority,guid) values (1,'P','M1',1,0,'p1'),(2,'P','M2',1,0,'p2');
-insert into target (Id,name,active,projectid,ra,dec,rotation,guid) values (1,'M1',1,1,1,2,0,'t1'),(2,'M2',1,2,3,4,0,'t2');
-insert into exposuretemplate (Id,profileId,name,defaultexposure,guid) values (1,'P','L',60,'e1'),(2,'P','R',120,'e2');
-insert into exposureplan (Id,profileId,exposure,desired,accepted,targetid,exposureTemplateId,guid)
+insert into project (Id,profileId,name,state,priority,guid) values
+  (1,'P','M1',1,0,'p1'),(2,'P','M2',1,0,'p2');
+insert into target (Id,name,active,projectid,ra,dec,rotation,guid) values
+  (1,'M1',1,1,1,2,0,'t1'),(2,'M2',1,2,3,4,0,'t2');
+insert into exposuretemplate (Id,profileId,name,defaultexposure,guid) values
+  (1,'P','L',60,'e1'),(2,'P','R',120,'e2');
+insert into exposureplan
+  (Id,profileId,exposure,desired,accepted,targetid,exposureTemplateId,guid)
   values (1,'P',-1,100,40,1,1,'x1');
 """
 PROFILE = (
-    '<Profile xmlns="http://schemas.datacontract.org/2004/07/NINA.Profile"><Id>P</Id>'
-    "<Name>Rig</Name><SequenceSettings><SequencerTargetsFolder>{f}</SequencerTargetsFolder>"
+    '<Profile xmlns="http://schemas.datacontract.org/2004/07/NINA.Profile">'
+    "<Id>P</Id>"
+    "<Name>Rig</Name><SequenceSettings>"
+    "<SequencerTargetsFolder>{f}</SequencerTargetsFolder>"
     "</SequenceSettings></Profile>"
 )
 NINA_TARGET = {
@@ -38,19 +51,33 @@ NINA_TARGET = {
         "TargetName": "Brand New",
         "PositionAngle": 0,
         "InputCoordinates": {
-            "RAHours": 5, "RAMinutes": 0, "RASeconds": 0,
-            "DecDegrees": 10, "DecMinutes": 0, "DecSeconds": 0, "NegativeDec": False,
+            "RAHours": 5,
+            "RAMinutes": 0,
+            "RASeconds": 0,
+            "DecDegrees": 10,
+            "DecMinutes": 0,
+            "DecSeconds": 0,
+            "NegativeDec": False,
         },
     }
 }
 
 
+ROOT = None
+
+
 def setUpModule():
+    global ROOT
     try:
-        root = tk.Tk()
+        ROOT = tk.Tk()  # one Tcl interpreter for the whole module
     except tk.TclError as e:
         raise unittest.SkipTest(f"no display: {e}")
-    root.destroy()
+    ROOT.withdraw()
+
+
+def tearDownModule():
+    if ROOT is not None:
+        ROOT.destroy()
 
 
 class GuiCase(unittest.TestCase):
@@ -82,20 +109,25 @@ class GuiCase(unittest.TestCase):
         self.mb.askyesno.return_value = True
         self.addCleanup(patcher.stop)
         self.c = self.make()
-        self.addCleanup(self.destroy)
         self.m = self.c.main
 
     def make(self, **kw):
         store = st.Store(self.db, settings=self.cfg, dryrun=self.dryrun)
-        return AppController(
-            store, self.cfg, state_path=self.state, dryrun=self.dryrun, _utest=True, **kw
+        controller = AppController(
+            store,
+            self.cfg,
+            state_path=self.state,
+            dryrun=self.dryrun,
+            root=ROOT,
+            _utest=True,
+            **kw,
         )
+        self.addCleanup(self.close_windows)
+        return controller
 
-    def destroy(self):
-        try:
-            self.c.root.destroy()
-        except tk.TclError:
-            pass  # already closed by the test
+    def close_windows(self):
+        for w in ROOT.winfo_children():
+            w.destroy()
 
     def q(self, sql):
         con = sqlite3.connect(self.db)
@@ -132,7 +164,9 @@ class MainWindowTests(GuiCase):
         self.assertFalse(self.m.save_btn.instate(["disabled"]))
         self.assertEqual(self.m.legend.cget("text"), "Unsaved changes")
         self.c.save()
-        self.assertEqual(self.q("select desired from exposureplan where Id=1"), [(150,)])
+        self.assertEqual(
+            self.q("select desired from exposureplan where Id=1"), [(150,)]
+        )
         self.assertEqual(self.m.legend.cget("text"), "")
         self.assertIn("saved 1 changes", self.m.status.cget("text"))
 
@@ -167,7 +201,9 @@ class MainWindowTests(GuiCase):
         self.open_profile()
         self.select("M1")
         self.assertEqual(self.m.focus_form(0), "break")
-        self.assertEqual(self.m.focus_form(5), "break")  # out of range: back to the list
+        self.assertEqual(
+            self.m.focus_form(5), "break"
+        )  # out of range: back to the list
 
     def test_reload_asks_when_edits_are_staged(self):
         self.open_profile()
@@ -186,20 +222,22 @@ class MainWindowTests(GuiCase):
         self.c.close()
         saved = config.load_state(self.state)
         self.assertEqual((saved["sort_key"], saved["profile"]), ("prio", "P"))
+        self.close_windows()
         again = self.make()
-        self.addCleanup(again.root.destroy)
         self.assertEqual(again.model.sort_key, "prio")
         self.assertEqual(again.model.profile_id, "P")
 
     def test_scale_applies_to_columns_and_state(self):
         self.open_profile()
+        self.addCleanup(ROOT.tk.call, "tk", "scaling", ROOT.tk.call("tk", "scaling"))
         scaled = self.make(dpi_scale=1.5)
-        self.addCleanup(scaled.root.destroy)
         self.assertEqual(scaled.dpi_scale, 1.5)
         scaled.main.profile.set("Rig")
         scaled.switch_profile("Rig")
         self.assertEqual(int(scaled.main.tree.column("name", "width")), 510)
-        self.assertEqual(int(self.m.tree.column("name", "width")), 340)  # 1.0 build unchanged
+        self.assertEqual(
+            int(self.m.tree.column("name", "width")), 340
+        )  # 1.0 build unchanged
         scaled.root.update_idletasks()
         self.assertTrue(scaled.main.geometry().startswith("1100x800"))
 
@@ -212,7 +250,9 @@ class DryrunTests(GuiCase):
         self.select("M1")
         self.m.fw["L"]["var"].set("150")
         self.c.save()
-        self.assertEqual(self.q("select desired from exposureplan where Id=1"), [(100,)])
+        self.assertEqual(
+            self.q("select desired from exposureplan where Id=1"), [(100,)]
+        )
         self.assertIn("dry run", self.m.status.cget("text"))
         self.c.close()
         self.assertFalse(os.path.exists(self.state))
@@ -233,7 +273,9 @@ class SyncWindowTests(GuiCase):
             ],
         )
         win.apply()
-        self.assertEqual(self.q("select count(*) from target where name='Brand New'"), [(1,)])
+        self.assertEqual(
+            self.q("select count(*) from target where name='Brand New'"), [(1,)]
+        )
         self.assertEqual(self.q("select count(*) from ruleweight"), [(8,)])
         self.assertIn("1 new", self.m.status.cget("text"))
         self.assertFalse(win.top.winfo_exists())
@@ -248,7 +290,9 @@ class SyncWindowTests(GuiCase):
         self.assertEqual(self.q("select count(*) from target"), [(2,)])
 
     def test_fill_guids(self):
-        sqlite3.connect(self.db).execute("update target set guid=null").connection.commit()
+        sqlite3.connect(self.db).execute(
+            "update target set guid=null"
+        ).connection.commit()
         self.open_profile()
         self.c.open_sync()
         win = self.c.sync_window
@@ -261,7 +305,9 @@ class SyncWindowTests(GuiCase):
         self.open_profile()
         self.c.model.toggle(["M1"])
         self.c.open_sync()
-        self.mb.showinfo.assert_called_with("Sync from NINA", "Save or discard your changes first.")
+        self.mb.showinfo.assert_called_with(
+            "Sync from NINA", "Save or discard your changes first."
+        )
 
 
 class SettingsWindowTests(GuiCase):

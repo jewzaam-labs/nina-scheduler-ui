@@ -16,7 +16,13 @@ class TargetModel:
     """
 
     def __init__(
-        self, store, *, sort_key="name", sort_rev=False, plans_only=False, show_inactive=False
+        self,
+        store,
+        *,
+        sort_key="name",
+        sort_rev=False,
+        plans_only=False,
+        show_inactive=False,
     ):
         self.store = store
         self.pending = {}
@@ -99,7 +105,7 @@ class TargetModel:
                 self.pending.pop(name)
 
     def shown_filters(self, r):
-        """Filters offered for a target: those with a plan, or where one could be created."""
+        """Filters offered for a target: those with a plan, or where one can be made."""
         out = []
         for f in self.filters:
             if f not in r["cells"] and not self.cell(r, f)[0]:

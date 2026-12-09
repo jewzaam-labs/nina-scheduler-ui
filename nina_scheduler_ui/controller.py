@@ -27,11 +27,12 @@ class AppController:
         force=False,
         dryrun=False,
         dpi_scale=None,
+        root=None,
         _utest=False,
     ):
         self.cfg, self.state_path = cfg, state_path
         self.force, self.dryrun, self._utest = force, dryrun, _utest
-        self.root = tk.Tk()
+        self.root = root or tk.Tk()  # tests share one root
         self.root.report_callback_exception = self._report_exception
         self.dpi_scale = dpi.apply_dpi_scaling(self.root, override=dpi_scale)
         self.root.withdraw()  # only the Toplevel windows are shown
@@ -58,10 +59,15 @@ class AppController:
 
     @staticmethod
     def _report_exception(exc_type, exc, tb):
-        logger.critical("uncaught exception in a callback", exc_info=(exc_type, exc, tb))
+        logger.critical(
+            "uncaught exception in a callback", exc_info=(exc_type, exc, tb)
+        )
 
     def run(self):
-        self.root.mainloop()
+        try:
+            self.root.mainloop()
+        finally:
+            self.root.destroy()
 
     def update(self):
         self.root.update()
@@ -73,7 +79,8 @@ class AppController:
         ):
             return
         self.save_state()
-        self.root.destroy()
+        self.main.top.destroy()
+        self.root.quit()  # ends the mainloop; run() then destroys the root
 
     def save_state(self):
         state = {
@@ -227,7 +234,9 @@ class AppController:
         cfg = self.cfg
         if not os.path.isfile(scheduler_db):
             messagebox.showerror(
-                "Settings", f"Scheduler database not found: {scheduler_db}", parent=parent
+                "Settings",
+                f"Scheduler database not found: {scheduler_db}",
+                parent=parent,
             )
             return False
         old = {k: cfg[k] for k in PATH_KEYS}
@@ -277,4 +286,3 @@ def report_error(title, text):
     root.withdraw()
     messagebox.showerror(title, text)
     root.destroy()
-

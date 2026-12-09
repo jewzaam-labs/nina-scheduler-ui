@@ -6,8 +6,18 @@ from nina_scheduler_ui.model import TargetModel
 class FakeStore:
     def __init__(self):
         self.rows_data = [
-            {"name": "M1", "hidden": False, "priority": 2, "cells": {"L": (100, 40, 60.0)}},
-            {"name": "M2", "hidden": True, "priority": 1, "cells": {"L": (10, 10, 60.0)}},
+            {
+                "name": "M1",
+                "hidden": False,
+                "priority": 2,
+                "cells": {"L": (100, 40, 60.0)},
+            },
+            {
+                "name": "M2",
+                "hidden": True,
+                "priority": 1,
+                "cells": {"L": (10, 10, 60.0)},
+            },
             {"name": "M3", "hidden": False, "priority": 5, "cells": {}},
         ]
         self.applied = []

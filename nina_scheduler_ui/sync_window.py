@@ -1,7 +1,7 @@
 """The Sync from NINA dialog: tick what to apply, fill missing guids."""
 
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 from nina_scheduler_ui import dpi
 from nina_scheduler_ui.nina_targets import split_panel
@@ -65,9 +65,9 @@ class SyncWindow:
         )
         if prof["errors"]:
             head += f"   ({len(prof['errors'])} unreadable: {prof['errors'][0]})"
-        ttk.Label(
-            self.top, text=head, wraplength=self._s(870), justify="left"
-        ).pack(anchor="w", padx=8, pady=(8, 4))
+        ttk.Label(self.top, text=head, wraplength=self._s(870), justify="left").pack(
+            anchor="w", padx=8, pady=(8, 4)
+        )
 
     def _build_list(self, lines):
         self.tree = ttk.Treeview(
@@ -92,7 +92,9 @@ class SyncWindow:
             self._picks[iid] = on
             self._items[iid] = (kind, name)
         if not lines:
-            ttk.Label(self.top, text="Everything matches: nothing to sync.").pack(pady=6)
+            ttk.Label(self.top, text="Everything matches: nothing to sync.").pack(
+                pady=6
+            )
         self.tree.bind("<Button-1>", self._click, add="+")
 
     def _click(self, ev):

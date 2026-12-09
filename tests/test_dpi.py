@@ -19,17 +19,23 @@ class ScaleTests(unittest.TestCase):
         self.assertEqual(dpi.scale_geometry("1100x800+10+20", 1.5), "1650x1200+10+20")
         self.assertEqual(dpi.scale_geometry("1100x800", 2.0), "2200x1600")
         self.assertEqual(dpi.unscale_geometry("1650x1200+10+20", 1.5), "1100x800+10+20")
-        self.assertEqual(dpi.scale_geometry("junk", 2.0), "junk")  # position is never scaled
+        self.assertEqual(
+            dpi.scale_geometry("junk", 2.0), "junk"
+        )  # position is never scaled
 
     @mock.patch("sys.platform", "win32")
     def test_windows_uses_tks_own_scaling(self):
-        self.assertAlmostEqual(dpi.detect_scale_factor(mock_root(tk_scaling=2.0)), 1.5, 2)
+        self.assertAlmostEqual(
+            dpi.detect_scale_factor(mock_root(tk_scaling=2.0)), 1.5, 2
+        )
         self.assertEqual(dpi.detect_scale_factor(mock_root()), 1.0)
 
     @mock.patch("sys.platform", "linux")
     def test_other_platforms_compare_physical_dpi(self):
         self.assertEqual(dpi.detect_scale_factor(mock_root()), 1.0)
-        self.assertAlmostEqual(dpi.detect_scale_factor(mock_root(screen_px=3840, screen_mm=508)), 2.0, 1)
+        self.assertAlmostEqual(
+            dpi.detect_scale_factor(mock_root(screen_px=3840, screen_mm=508)), 2.0, 1
+        )
         self.assertEqual(dpi.detect_scale_factor(mock_root(screen_mm=0)), 1.0)
 
     def test_override_is_absolute(self):
@@ -61,7 +67,10 @@ class ScaleTests(unittest.TestCase):
     def test_awareness_is_best_effort(self):
         with mock.patch("sys.platform", "linux"):
             dpi.set_process_dpi_aware()  # nothing to do
-        with mock.patch("sys.platform", "win32"), mock.patch.dict("sys.modules", {"ctypes": None}):
+        with (
+            mock.patch("sys.platform", "win32"),
+            mock.patch.dict("sys.modules", {"ctypes": None}),
+        ):
             dpi.set_process_dpi_aware()  # import failure is swallowed
 
 

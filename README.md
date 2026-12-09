@@ -3,9 +3,27 @@
 Desktop app to manage NINA Target Scheduler targets by **exposure count** and **active** state.
 
 ## Installation
-No dependencies: Python 3 with tkinter (developed on 3.13). Clone the repo and run:
+No runtime dependencies: Python 3.13 or newer with tkinter (the standard Windows installer includes it; on Debian/Ubuntu `sudo apt install python3-tk`). Clone the repo, then:
 
-    py app.py [--config PATH] [--db PATH] [--nina-profiles PATH] [--force] [--state PATH] [--version]
+    python -m venv .venv
+    .venv\Scripts\python -m pip install .
+
+then start it with `python -m nina_scheduler_ui` (it also runs straight from the checkout without installing):
+
+    python -m nina_scheduler_ui [--config PATH] [--db PATH] [--nina-profiles PATH] [--force] [--state PATH]
+                                [--debug] [--dryrun] [--quiet] [--log-file PATH] [--scale FACTOR] [--version]
+
+| option | meaning |
+|---|---|
+| `--config PATH` | app config file, created with defaults on first run |
+| `--db PATH`, `--nina-profiles PATH` | scheduler database / NINA profiles folder for this run only |
+| `--force` | open a scheduler database whose schema version is not verified |
+| `--state PATH` | state file with sort order, window size and last profile |
+| `--debug` | debug logging |
+| `--dryrun` | write nothing: Save, Sync, guid fill, config and state are skipped and logged as `[DRYRUN] Would ...` |
+| `--quiet`, `-q` | only warnings and errors (dry-run lines are always shown) |
+| `--log-file PATH` | log to this file (appended, rotated at 2 MB, one backup) instead of stderr; uncaught exceptions go there too |
+| `--scale FACTOR` | display scale, `1.5` = 150 %; default is detected, or set `NINA_SCHEDULER_UI_SCALE` |
 
 Status: [STATUS.md](STATUS.md). Screenshots: [selecting a target](docs/1-selected-list-focus.jpg), [Settings](docs/13-settings.jpg), [Sync from NINA](docs/11-merged-db-sync.jpg).
 
@@ -44,4 +62,6 @@ Profile names come from the NINA profile files (the id if a profile has none). `
 - Every column header sorts (click again to reverse). Sort, profile, filters and window size are remembered in `%LocalAppData%\nina-scheduler-ui\state.json` (`--state PATH` overrides). Closing with unsaved changes asks first. A target whose Active state you just changed stays listed (inactive or active, whatever the *show inactive* setting) until you Save, so Space can undo it.
 
 ## Development
-Tests need no extra packages: `py -m unittest test_store test_config test_cli`.
+Python 3.13+. `make install-dev` creates `.venv` and installs the dev tools (pytest, pytest-cov, black, flake8, mypy, xenon); `make check` runs the whole gate: black, flake8, mypy, xenon (complexity), pytest and the 80 % coverage threshold. `make run` starts the app. The GUI tests need a display (on Linux CI they run under `xvfb-run`) and skip when there is none.
+
+Layout: `nina_scheduler_ui/model.py` holds the staged edits, totals, sorting and filtering without tkinter; `controller.py` owns the hidden Tk root and coordinates `main_window.py`, `sync_window.py` and `settings_window.py` (Toplevel windows held by composition); `store.py` is the SQLite layer; `config.py` the settings; `dpi.py` the display scaling; `log.py` the command-line logging.
