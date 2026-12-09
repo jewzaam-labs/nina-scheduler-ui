@@ -91,6 +91,34 @@ class MainTests(unittest.TestCase):
             os.path.exists(self.cfg_path)
         )  # first-run config is not created
 
+    def test_each_value_flag_reaches_its_consumer(self):
+        rc, App, Store, err = self.run_main("--scale", "1.5", "--db", "D.sqlite")
+        self.assertEqual(App.call_args.kwargs["dpi_scale"], 1.5)
+        self.assertEqual(App.call_args.kwargs["state_path"], self.state)
+        self.assertEqual(Store.call_args.args[0], "D.sqlite")
+
+    def test_debug_and_quiet_alone(self):
+        self.run_main("--debug")
+        kw = self.setup.call_args.kwargs
+        self.assertEqual(
+            (kw["debug"], kw["quiet"], kw["log_file"]), (True, False, None)
+        )
+        self.run_main("-q")
+        kw = self.setup.call_args.kwargs
+        self.assertEqual((kw["debug"], kw["quiet"]), (False, True))
+
+    def test_flags_combine(self):
+        rc, App, Store, err = self.run_main(
+            "--dryrun", "--force", "--debug", "--scale", "2", "--log-file", "x.log"
+        )
+        self.assertEqual(rc, app.EXIT_SUCCESS)
+        self.assertEqual(
+            (Store.call_args.kwargs["force"], Store.call_args.kwargs["dryrun"]),
+            (True, True),
+        )
+        self.assertEqual(App.call_args.kwargs["dpi_scale"], 2.0)
+        self.assertTrue(self.setup.call_args.kwargs["debug"])
+
     def test_scale_is_a_float(self):
         self.assertEqual(app.parse_args(["--scale", "1.5"]).scale, 1.5)
         with self.assertRaises(SystemExit), mock.patch("sys.stderr"):

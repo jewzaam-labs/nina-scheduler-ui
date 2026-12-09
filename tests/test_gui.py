@@ -71,6 +71,8 @@ def setUpModule():
     try:
         ROOT = tk.Tk()  # one Tcl interpreter for the whole module
     except tk.TclError as e:
+        if os.environ.get("NINA_SCHEDULER_UI_REQUIRE_DISPLAY"):
+            raise  # CI must run the GUI tests, not skip them
         raise unittest.SkipTest(f"no display: {e}")
     ROOT.withdraw()
 
@@ -139,11 +141,12 @@ class GuiCase(unittest.TestCase):
     def open_profile(self):
         self.m.profile.set("Rig")
         self.c.switch_profile("Rig")
-        self.c.update()
+        self.c.root.update_idletasks()
 
     def select(self, name):
         self.m.tree.selection_set(name)
-        self.c.update()
+        # deliver the selection event now instead of pumping the event loop
+        self.m.tree.event_generate("<<TreeviewSelect>>", when="now")
 
 
 class MainWindowTests(GuiCase):
@@ -159,7 +162,7 @@ class MainWindowTests(GuiCase):
         self.select("M1")
         self.assertEqual(list(self.m.fw), ["L", "R"])
         self.m.fw["L"]["var"].set("150")
-        self.c.update()
+        self.c.root.update_idletasks()
         self.assertEqual(self.c.model.pending, {"M1": {"counts": {"L": 150}}})
         self.assertFalse(self.m.save_btn.instate(["disabled"]))
         self.assertEqual(self.m.legend.cget("text"), "Unsaved changes")
@@ -358,6 +361,16 @@ class SettingsWindowTests(GuiCase):
         win.save()
         self.assertIn("Not applied", self.mb.showerror.call_args.args[1])
         self.assertEqual(self.cfg["scheduler_db"], self.db)
+
+    def test_a_failed_config_save_is_reported_and_kept_in_memory(self):
+        self.c.open_settings()
+        win = self.c.settings_window
+        win._picks["P"] = False
+        with mock.patch.object(self.cfg, "save", side_effect=OSError("disk full")):
+            win.save()
+        self.assertIn("disk full", self.mb.showerror.call_args.args[1])
+        self.assertFalse(self.cfg.enabled("P"))  # applied in memory
+        self.assertFalse(win.top.winfo_exists())  # the dialog still closes
 
     def test_edits_block_settings(self):
         self.open_profile()

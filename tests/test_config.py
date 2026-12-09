@@ -154,6 +154,18 @@ class ConfigTests(unittest.TestCase):
             json.load(open(self.path))["scheduler_db"], c["scheduler_db"]
         )  # the old file is intact
 
+    def test_defaults_are_sandboxed(self):
+        sandbox = os.environ["LOCALAPPDATA"]
+        self.assertTrue(appconfig.DEFAULT_PATH.startswith(sandbox))
+        self.assertTrue(appconfig.DEFAULTS["scheduler_db"].startswith(sandbox))
+
+    def test_failed_write_removes_its_temp_file(self):
+        os.makedirs(os.path.dirname(self.path))
+        with mock.patch("os.replace", side_effect=OSError("disk")):
+            with self.assertRaises(OSError):
+                appconfig.write_json(self.path, {"a": 1})
+        self.assertEqual(os.listdir(os.path.dirname(self.path)), [])
+
 
 if __name__ == "__main__":
     unittest.main()
