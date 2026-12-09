@@ -243,7 +243,7 @@ class MainWindowTests(GuiCase):
         self.assertEqual(
             int(self.m.tree.column("name", "width")), 340
         )  # 1.0 build unchanged
-        scaled.root.update_idletasks()
+        scaled.main.top.update()  # X11 reports 1x1 until the window is mapped
         self.assertTrue(scaled.main.geometry().startswith("1100x800"))
 
     def test_menus_hold_the_occasional_actions_and_view_toggles(self):
