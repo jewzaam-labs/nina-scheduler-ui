@@ -23,4 +23,4 @@ jobs:
           python-version: "3.14"
 
       - name: Check reachability
-        run: make test-reachability
+        run: make test-reachability PYTHON=python
