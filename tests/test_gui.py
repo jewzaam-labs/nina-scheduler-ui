@@ -235,7 +235,15 @@ class MainWindowTests(GuiCase):
     def test_scale_applies_to_columns_and_state(self):
         self.open_profile()
         self.addCleanup(ROOT.tk.call, "tk", "scaling", ROOT.tk.call("tk", "scaling"))
-        scaled = self.make(dpi_scale=1.5)
+        orig = tk.Toplevel.geometry  # the real size depends on the screen
+        with mock.patch.object(
+            tk.Toplevel, "geometry", autospec=True, side_effect=orig
+        ) as geometry:
+            scaled = self.make(dpi_scale=1.5)
+        self.assertIn(
+            "1650x1200",
+            [c.args[1][:9] for c in geometry.call_args_list if len(c.args) > 1],
+        )
         self.assertEqual(scaled.dpi_scale, 1.5)
         scaled.main.profile.set("Rig")
         scaled.switch_profile("Rig")
@@ -243,9 +251,6 @@ class MainWindowTests(GuiCase):
         self.assertEqual(
             int(self.m.tree.column("name", "width")), 340
         )  # 1.0 build unchanged
-        scaled.main.top.deiconify()  # X11 reports 1x1 until the window is mapped
-        scaled.main.top.update()
-        self.assertEqual(scaled.main.geometry().split("+")[0], "1100x800")
 
     def test_menus_hold_the_occasional_actions_and_view_toggles(self):
         top = self.c.main.top
