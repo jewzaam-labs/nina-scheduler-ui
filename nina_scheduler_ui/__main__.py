@@ -4,7 +4,6 @@ import argparse
 import logging
 
 from nina_scheduler_ui import __version__, config, dpi, log
-from nina_scheduler_ui import store as st
 
 EXIT_SUCCESS, EXIT_ERROR = 0, 1
 logger = logging.getLogger(__name__)
@@ -27,11 +26,6 @@ def parse_args(argv=None):
     ap.add_argument(
         "--nina-profiles",
         help="NINA profiles folder, overrides the config for this run",
-    )
-    ap.add_argument(
-        "--force",
-        action="store_true",
-        help="open a database with an unverified schema version",
     )
     ap.add_argument(
         "--state",
@@ -63,8 +57,9 @@ def open_store(a):
         cfg["scheduler_db"] = a.db
     if a.nina_profiles:
         cfg["nina_profiles_dir"] = a.nina_profiles
-    store = st.Store(cfg["scheduler_db"], force=a.force, settings=cfg, dryrun=a.dryrun)
-    return cfg, store
+    from nina_scheduler_ui import controller
+
+    return cfg, controller.open_store(cfg, dryrun=a.dryrun)
 
 
 def main(argv=None):
@@ -87,7 +82,6 @@ def main(argv=None):
         store,
         cfg,
         state_path=a.state,
-        force=a.force,
         dryrun=a.dryrun,
         dpi_scale=a.scale,
     ).run()

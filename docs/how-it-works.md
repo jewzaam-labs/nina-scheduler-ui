@@ -45,7 +45,7 @@ Hours are `desired * exposure / 3600`, using the template's default exposure whe
 ## Safety
 
 - Every write is one transaction that also increments the `db_changes` counter table, so scripts that watch it see the change. A failure rolls everything back.
-- `user_version` must be a verified one (23) or the database is refused; `--force` overrides.
+- On every start the app checks `user_version` and that the database has every table and column the app reads or writes (`REQUIRED_COLUMNS` in `store.py`). Missing structure always stops the app. A verified version (23) or one you accepted before opens; any other version with the full structure is opened only after you agree.
 - The app never creates a database and never deletes rows.
 - Count and Active edits are staged in memory and reach the database on Save. Sync and guid fill apply immediately.
 - `--dryrun` logs every write as `[DRYRUN] Would ...` and skips it, including config and state files.

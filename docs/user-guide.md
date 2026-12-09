@@ -6,7 +6,7 @@ The app edits two things in the NINA Target Scheduler plugin's database: how man
 
 - NINA does not need to be stopped. The app keeps the database open, so do not run another tool that rewrites the same file while you have unsaved edits.
 - The database must have one project per target, with dither set on the exposure templates. Targets split over several projects show up as separate rows.
-- Only schema `user_version` 23 is verified. Any other version is refused unless you start with `--force`.
+- Only schema `user_version` 23 is verified. For a newer version the app checks that every table and column it needs is there and asks whether to use it; see [Schema version](#schema-version).
 - To try it safely, start with `--dryrun`: everything works, nothing is written, and each write is logged as `[DRYRUN] Would ...`.
 
 ## The routine
@@ -63,6 +63,16 @@ The profile is found by the `Id` inside its `.profile` file and that file's `Seq
 
 **Fill N missing guids** gives every row that lacks one a new guid (projects, targets, plans, templates, acquired images and profile preferences). It is what the plugin's own migration did once at schema 22; run it on a database that still has empty guids.
 
+## Schema version
+
+The plugin sets the database's `user_version` and raises it when it is upgraded. On every start the app checks the version and that the database has all the tables and columns it reads and writes.
+
+- Verified version (23) or one you accepted before: opens.
+- Newer or unknown version with all the required structure: the app asks whether to use it. **Yes** is remembered under `accepted_schema_versions` in `config.json` and it is not asked again. **No** exits without opening the database.
+- Required structure missing, whatever the version: the app lists what is missing and exits.
+
+Accepting a version means the app has not been tested against it; try a copy first if the database matters.
+
 ## Settings
 
 **File > Settings...** edits the config file:
@@ -98,7 +108,7 @@ Applying switches to the new database at once. If the config file cannot be writ
 | Symptom | Cause and fix |
 |---|---|
 | "scheduler DB not found" | The path in Settings is wrong. The app never creates an empty database. |
-| "user_version N not verified" | The plugin schema is newer than the app knows. Try a copy first, then `--force`. |
+| "lacks what this app needs: ..." | The database is missing tables or columns the app uses. It cannot be used. |
 | A target is missing from the list | It is inactive (Show inactive), its project is not draft or active, or With plans only is on. |
 | Profile missing from the drop-down | Disabled in Settings, or no `.profile` file with that id. |
 | Text is tiny or oversized | Start with `--scale 1.5` (150 %), or set `NINA_SCHEDULER_UI_SCALE`. |
