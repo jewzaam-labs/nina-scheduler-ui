@@ -1,5 +1,5 @@
 import sqlite3, tempfile, unittest, os
-from store import Store
+from nina_scheduler_ui.store import Store
 
 DDL = """
 create table project (Id integer primary key, profileId text, name text, state integer, priority integer);
@@ -123,7 +123,8 @@ class SyncTests(unittest.TestCase):
 
 class NinaTests(unittest.TestCase):
     def test_discover_and_parse(self):
-        import json, tempfile, nina_targets as nt
+        import json, tempfile
+        from nina_scheduler_ui import nina_targets as nt
         d = tempfile.mkdtemp(); tdir = os.path.join(d, "Targets"); os.makedirs(tdir)
         open(os.path.join(d, "abc.profile"), "w", encoding="utf-8").write(
             f'<Profile xmlns="http://schemas.datacontract.org/2004/07/NINA.Profile"><Id>abc</Id><Name>Rig</Name>'

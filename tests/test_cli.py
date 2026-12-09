@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-import app
-import appconfig
+from nina_scheduler_ui import __main__ as app
+from nina_scheduler_ui import config as appconfig
 
 
 class MainTests(unittest.TestCase):
@@ -14,7 +14,7 @@ class MainTests(unittest.TestCase):
         self.state = os.path.join(self.d, "state.json")
 
     def run_main(self, *argv):
-        with mock.patch.object(app, "App") as App, mock.patch.object(app.st, "Store") as Store, mock.patch.object(app, "report_error") as err:
+        with mock.patch.object(app.app, "App") as App, mock.patch.object(app.st, "Store") as Store, mock.patch.object(app, "report_error") as err:
             rc = app.main(["--config", self.cfg_path, "--state", self.state, *argv])
         return rc, App, Store, err
 
@@ -35,7 +35,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual((rc, Store.call_args.args[0], Store.call_args.kwargs["force"]), (app.EXIT_SUCCESS, "from-config.sqlite", False))
 
     def test_unusable_database_exits_with_an_error(self):
-        with mock.patch.object(app.st, "Store", side_effect=FileNotFoundError("scheduler DB not found: Y")),                 mock.patch.object(app, "App") as App, mock.patch.object(app, "report_error") as err:
+        with mock.patch.object(app.st, "Store", side_effect=FileNotFoundError("scheduler DB not found: Y")),                 mock.patch.object(app.app, "App") as App, mock.patch.object(app, "report_error") as err:
             rc = app.main(["--config", self.cfg_path, "--state", self.state])
         self.assertEqual(rc, app.EXIT_ERROR)
         self.assertIn("scheduler DB not found", err.call_args.args[1])

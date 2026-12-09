@@ -1,14 +1,13 @@
-"""Scheduler target manager UI. Usage: py app.py [--db PATH] [--config PATH] [--force]"""
-import argparse
+"""The scheduler target manager window."""
 import json
 import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-import appconfig
-import nina_targets as nt
-from nina_targets import split_panel
-import store as st
+from nina_scheduler_ui import config as appconfig
+from nina_scheduler_ui import nina_targets as nt
+from nina_scheduler_ui.nina_targets import split_panel
+from nina_scheduler_ui import store as st
 
 COLS = {"active": ("Active", 60), "name": ("Target", 340), "prio": ("Prio", 55), "done": ("Progress", 85),
         "hours": ("Hours desired", 105), "left": ("Hours remaining", 120)}
@@ -17,8 +16,6 @@ DEFAULT_STATE = os.path.join(appconfig.LOCAL, "nina-scheduler-ui", "state.json")
 GREEN, GREY = "#1a7f37", "#8a8a8a"
 ODD_BG, EDITED_BG = "#f3f6fa", "#fff2b3"      # alternate row / row with unsaved changes
 FONT_BOLD = ("Segoe UI", 9, "bold")
-EXIT_SUCCESS, EXIT_ERROR = 0, 1
-__version__ = "0.1.0"
 RIGHT = ("done", "hours", "left")  # numeric columns are right-justified so % signs and decimals line up
 CHECKED, UNCHECKED = "☑", "☐"
 
@@ -443,39 +440,3 @@ class App(tk.Tk):
         self.pending = {}; self.form_key = None
         self.refresh(reload=True)
         self.set_status(f"saved {len(log)} changes")
-
-
-def parse_args(argv=None):
-    ap = argparse.ArgumentParser(description="manage NINA Target Scheduler targets")
-    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    ap.add_argument("--config", default=appconfig.DEFAULT_PATH, help="app config file, created with defaults on first run")
-    ap.add_argument("--db", help="scheduler database, overrides the config for this run")
-    ap.add_argument("--nina-profiles", help="NINA profiles folder, overrides the config for this run")
-    ap.add_argument("--force", action="store_true", help="open a scheduler database whose schema version is not verified")
-    ap.add_argument("--state", default=DEFAULT_STATE, help="state file with sort order, window size and last profile")
-    return ap.parse_args(argv)
-
-
-def report_error(title, text):
-    root = tk.Tk()
-    root.withdraw()
-    messagebox.showerror(title, text)
-    root.destroy()
-
-
-def main(argv=None):
-    a = parse_args(argv)
-    try:
-        cfg = appconfig.AppConfig.load(a.config)
-        if a.db: cfg["scheduler_db"] = a.db
-        if a.nina_profiles: cfg["nina_profiles_dir"] = a.nina_profiles
-        store = st.Store(cfg["scheduler_db"], force=a.force, settings=cfg)
-    except (OSError, RuntimeError, ValueError) as e:
-        report_error("Cannot start", f"{e}" + chr(10) + chr(10) + f"Set scheduler_db in {a.config}")
-        return EXIT_ERROR
-    App(store, cfg, state_path=a.state, force=a.force).mainloop()
-    return EXIT_SUCCESS
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

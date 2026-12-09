@@ -5,7 +5,7 @@ import time
 import uuid
 from pathlib import Path
 
-from nina_targets import nina_profiles, norm, split_panel
+from nina_scheduler_ui.nina_targets import nina_profiles, norm, split_panel
 
 KNOWN_USER_VERSIONS = {23}  # verified schema; anything else needs force=True
 # Rule weights every project gets (the values your existing projects carry; the plugin stores them x100)

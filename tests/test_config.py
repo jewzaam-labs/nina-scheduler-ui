@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-import appconfig
-from store import Store
+from nina_scheduler_ui import config as appconfig
+from nina_scheduler_ui.store import Store
 
 DB = """
 create table project (Id integer primary key, profileId text, name text, state integer, priority integer);
