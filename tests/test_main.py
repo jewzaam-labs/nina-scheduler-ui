@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from unittest import mock
@@ -71,7 +72,7 @@ class MainTests(unittest.TestCase):
         App.assert_not_called()
 
     def test_corrupt_config_exits_with_an_error(self):
-        open(self.cfg_path, "w").write("{not json")
+        Path(self.cfg_path).write_text("{not json")
         rc, App, Store, err = self.run_main()
         self.assertEqual(rc, app.EXIT_ERROR)
         self.assertIn("config.json", err.call_args.args[1])

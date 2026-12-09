@@ -1,6 +1,7 @@
 """Widget wiring, on real tkinter widgets with the windows withdrawn."""
 
 import json
+from pathlib import Path
 import os
 import sqlite3
 import tempfile
@@ -125,6 +126,7 @@ class GuiCase(unittest.TestCase):
             **kw,
         )
         self.addCleanup(self.close_windows)
+        self.addCleanup(lambda: controller.model.store.close())
         return controller
 
     def close_windows(self):
@@ -313,9 +315,10 @@ class SyncWindowTests(GuiCase):
         self.assertEqual(self.q("select count(*) from target"), [(2,)])
 
     def test_fill_guids(self):
-        sqlite3.connect(self.db).execute(
-            "update target set guid=null"
-        ).connection.commit()
+        con = sqlite3.connect(self.db)
+        con.execute("update target set guid=null")
+        con.commit()
+        con.close()
         self.open_profile()
         self.c.open_sync()
         win = self.c.sync_window
@@ -354,7 +357,7 @@ class SettingsWindowTests(GuiCase):
 
     def test_unusable_database_rolls_the_config_back(self):
         bad = os.path.join(self.d, "bad.sqlite")
-        open(bad, "w").write("not a database")
+        Path(bad).write_text("not a database")
         self.c.open_settings()
         win = self.c.settings_window
         win.vars["scheduler_db"].set(bad)

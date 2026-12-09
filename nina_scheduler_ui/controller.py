@@ -68,6 +68,7 @@ class AppController:
             self.root.mainloop()
         finally:
             self.root.destroy()
+            self.model.store.close()
 
     # ---- main window actions ---------------------------------------------
     def close(self):
@@ -268,7 +269,7 @@ class AppController:
             settings=self.cfg,
             dryrun=self.dryrun,
         )
-        m.store.conn.close()
+        m.store.close()
         previous = m.profile_id
         m.reopen(new)
         self.main.reset_form()
