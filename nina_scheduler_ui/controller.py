@@ -47,6 +47,8 @@ class AppController:
         self.main = MainWindow(
             self.root, self, self.model, dpi_scale=self.dpi_scale, saved=saved
         )
+        if _utest:
+            self.main.top.withdraw()  # tests never show a window
         self.sync_window = None
         self.settings_window = None
         label = self.model.label_of(self.saved_profile)

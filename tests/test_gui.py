@@ -1,0 +1,304 @@
+"""Widget wiring, on real tkinter widgets with the windows withdrawn."""
+
+import json
+import os
+import sqlite3
+import tempfile
+import tkinter as tk
+import unittest
+from unittest import mock
+
+from nina_scheduler_ui import config
+from nina_scheduler_ui import store as st
+from nina_scheduler_ui.controller import AppController
+
+DB = """
+create table project (Id integer primary key, profileId text, name text, state integer, priority integer,
+  createdate integer, activedate integer, inactivedate integer, ditherevery integer, isMosaic integer default 0, guid text);
+create table target (Id integer primary key, name text, active integer, projectid integer, ra real, dec real,
+  epochcode integer, rotation real, roi real, guid text);
+create table exposuretemplate (Id integer primary key, profileId text, name text, filtername text, defaultexposure real, guid text);
+create table exposureplan (Id integer primary key, profileId text, exposure real, desired integer, acquired integer,
+  accepted integer, targetid integer, exposureTemplateId integer, enabled integer default 1, guid text);
+create table ruleweight (Id integer primary key, name text, weight real, projectid integer);
+pragma user_version=23;
+insert into project (Id,profileId,name,state,priority,guid) values (1,'P','M1',1,0,'p1'),(2,'P','M2',1,0,'p2');
+insert into target (Id,name,active,projectid,ra,dec,rotation,guid) values (1,'M1',1,1,1,2,0,'t1'),(2,'M2',1,2,3,4,0,'t2');
+insert into exposuretemplate (Id,profileId,name,defaultexposure,guid) values (1,'P','L',60,'e1'),(2,'P','R',120,'e2');
+insert into exposureplan (Id,profileId,exposure,desired,accepted,targetid,exposureTemplateId,guid)
+  values (1,'P',-1,100,40,1,1,'x1');
+"""
+PROFILE = (
+    '<Profile xmlns="http://schemas.datacontract.org/2004/07/NINA.Profile"><Id>P</Id>'
+    "<Name>Rig</Name><SequenceSettings><SequencerTargetsFolder>{f}</SequencerTargetsFolder>"
+    "</SequenceSettings></Profile>"
+)
+NINA_TARGET = {
+    "Target": {
+        "TargetName": "Brand New",
+        "PositionAngle": 0,
+        "InputCoordinates": {
+            "RAHours": 5, "RAMinutes": 0, "RASeconds": 0,
+            "DecDegrees": 10, "DecMinutes": 0, "DecSeconds": 0, "NegativeDec": False,
+        },
+    }
+}
+
+
+def setUpModule():
+    try:
+        root = tk.Tk()
+    except tk.TclError as e:
+        raise unittest.SkipTest(f"no display: {e}")
+    root.destroy()
+
+
+class GuiCase(unittest.TestCase):
+    dryrun = False
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.db = os.path.join(self.d, "s.sqlite")
+        con = sqlite3.connect(self.db)
+        con.executescript(DB)
+        con.commit()
+        con.close()
+        targets = os.path.join(self.d, "Targets")
+        os.makedirs(targets)
+        with open(os.path.join(targets, "a.json"), "w", encoding="utf-8") as f:
+            json.dump(NINA_TARGET, f)
+        nina = os.path.join(self.d, "Profiles")
+        os.makedirs(nina)
+        with open(os.path.join(nina, "P.profile"), "w", encoding="utf-8") as f:
+            f.write(PROFILE.format(f=targets))
+        self.state = os.path.join(self.d, "state.json")
+        self.cfg = config.AppConfig(
+            {"scheduler_db": self.db, "nina_profiles_dir": nina},
+            path=os.path.join(self.d, "config.json"),
+            dryrun=self.dryrun,
+        )
+        patcher = mock.patch("nina_scheduler_ui.controller.messagebox")
+        self.mb = patcher.start()
+        self.mb.askyesno.return_value = True
+        self.addCleanup(patcher.stop)
+        self.c = self.make()
+        self.addCleanup(self.destroy)
+        self.m = self.c.main
+
+    def make(self, **kw):
+        store = st.Store(self.db, settings=self.cfg, dryrun=self.dryrun)
+        return AppController(
+            store, self.cfg, state_path=self.state, dryrun=self.dryrun, _utest=True, **kw
+        )
+
+    def destroy(self):
+        try:
+            self.c.root.destroy()
+        except tk.TclError:
+            pass  # already closed by the test
+
+    def q(self, sql):
+        con = sqlite3.connect(self.db)
+        try:
+            return con.execute(sql).fetchall()
+        finally:
+            con.close()
+
+    def open_profile(self):
+        self.m.profile.set("Rig")
+        self.c.switch_profile("Rig")
+        self.c.update()
+
+    def select(self, name):
+        self.m.tree.selection_set(name)
+        self.c.update()
+
+
+class MainWindowTests(GuiCase):
+    def test_profile_list_and_rows(self):
+        self.assertEqual(list(self.m.profile.cget("values")), ["Rig"])
+        self.open_profile()
+        self.assertEqual(self.m.tree.get_children(), ("M1", "M2"))
+        self.assertEqual(self.m.tree.set("M1", "done"), "40%")
+        self.assertTrue(self.m.save_btn.instate(["disabled"]))
+
+    def test_typing_stages_and_save_writes(self):
+        self.open_profile()
+        self.select("M1")
+        self.assertEqual(list(self.m.fw), ["L", "R"])
+        self.m.fw["L"]["var"].set("150")
+        self.c.update()
+        self.assertEqual(self.c.model.pending, {"M1": {"counts": {"L": 150}}})
+        self.assertFalse(self.m.save_btn.instate(["disabled"]))
+        self.assertEqual(self.m.legend.cget("text"), "Unsaved changes")
+        self.c.save()
+        self.assertEqual(self.q("select desired from exposureplan where Id=1"), [(150,)])
+        self.assertEqual(self.m.legend.cget("text"), "")
+        self.assertIn("saved 1 changes", self.m.status.cget("text"))
+
+    def test_discard_and_blank_text(self):
+        self.open_profile()
+        self.select("M1")
+        self.m.fw["L"]["var"].set("")  # blank while typing stages nothing
+        self.assertEqual(self.c.model.pending, {})
+        self.m.fw["L"]["var"].set("7")
+        self.c.discard()
+        self.assertEqual(self.c.model.pending, {})
+        self.assertTrue(self.m.discard_btn.instate(["disabled"]))
+
+    def test_inactive_row_stays_listed_until_saved(self):
+        self.open_profile()
+        self.select("M2")
+        self.m.toggle_active()
+        self.assertIn("M2", self.m.tree.get_children())
+        self.assertEqual(self.m.tree.set("M2", "active"), "☐")
+        self.c.save()
+        self.assertEqual(self.q("select active from target where name='M2'"), [(0,)])
+        self.assertNotIn("M2", self.m.tree.get_children())
+
+    def test_sort_by_header_and_filter(self):
+        self.open_profile()
+        self.m.sort_by("prio")
+        self.assertIn("▼", self.m.tree.heading("prio")["text"])
+        self.m.search.set("m2")
+        self.assertEqual(self.m.tree.get_children(), ("M2",))
+
+    def test_focus_form_walks_the_boxes(self):
+        self.open_profile()
+        self.select("M1")
+        self.assertEqual(self.m.focus_form(0), "break")
+        self.assertEqual(self.m.focus_form(5), "break")  # out of range: back to the list
+
+    def test_reload_asks_when_edits_are_staged(self):
+        self.open_profile()
+        self.select("M1")
+        self.m.fw["L"]["var"].set("1")
+        self.mb.askyesno.return_value = False
+        self.c.reload()
+        self.assertTrue(self.c.model.has_pending)
+        self.mb.askyesno.return_value = True
+        self.c.reload()
+        self.assertFalse(self.c.model.has_pending)
+
+    def test_close_remembers_the_state(self):
+        self.open_profile()
+        self.m.sort_by("prio")
+        self.c.close()
+        saved = config.load_state(self.state)
+        self.assertEqual((saved["sort_key"], saved["profile"]), ("prio", "P"))
+        again = self.make()
+        self.addCleanup(again.root.destroy)
+        self.assertEqual(again.model.sort_key, "prio")
+        self.assertEqual(again.model.profile_id, "P")
+
+    def test_scale_applies_to_columns_and_state(self):
+        self.open_profile()
+        scaled = self.make(dpi_scale=1.5)
+        self.addCleanup(scaled.root.destroy)
+        self.assertEqual(scaled.dpi_scale, 1.5)
+        scaled.main.profile.set("Rig")
+        scaled.switch_profile("Rig")
+        self.assertEqual(int(scaled.main.tree.column("name", "width")), 510)
+        self.assertEqual(int(self.m.tree.column("name", "width")), 340)  # 1.0 build unchanged
+        scaled.root.update_idletasks()
+        self.assertTrue(scaled.main.geometry().startswith("1100x800"))
+
+
+class DryrunTests(GuiCase):
+    dryrun = True
+
+    def test_nothing_is_written(self):
+        self.open_profile()
+        self.select("M1")
+        self.m.fw["L"]["var"].set("150")
+        self.c.save()
+        self.assertEqual(self.q("select desired from exposureplan where Id=1"), [(100,)])
+        self.assertIn("dry run", self.m.status.cget("text"))
+        self.c.close()
+        self.assertFalse(os.path.exists(self.state))
+
+
+class SyncWindowTests(GuiCase):
+    def test_apply_creates_the_new_target(self):
+        self.open_profile()
+        self.c.open_sync()
+        win = self.c.sync_window
+        rows = [win.tree.item(i, "values") for i in win.tree.get_children()]
+        self.assertEqual(
+            [(r[0], r[1], r[2]) for r in rows],
+            [
+                ("☑", "New target", "Brand New"),
+                ("☐", "Not in NINA", "M1"),  # not ticked unless you tick it
+                ("☐", "Not in NINA", "M2"),
+            ],
+        )
+        win.apply()
+        self.assertEqual(self.q("select count(*) from target where name='Brand New'"), [(1,)])
+        self.assertEqual(self.q("select count(*) from ruleweight"), [(8,)])
+        self.assertIn("1 new", self.m.status.cget("text"))
+        self.assertFalse(win.top.winfo_exists())
+
+    def test_unticked_rows_are_not_applied(self):
+        self.open_profile()
+        self.c.open_sync()
+        win = self.c.sync_window
+        iid = win.tree.get_children()[0]
+        win._picks[iid] = False
+        win.apply()
+        self.assertEqual(self.q("select count(*) from target"), [(2,)])
+
+    def test_fill_guids(self):
+        sqlite3.connect(self.db).execute("update target set guid=null").connection.commit()
+        self.open_profile()
+        self.c.open_sync()
+        win = self.c.sync_window
+        win.guid_btn.invoke()
+        self.assertEqual(win.guid_btn.cget("text"), "Filled 2 guids")
+
+    def test_needs_a_profile_and_no_edits(self):
+        self.c.open_sync()
+        self.mb.showinfo.assert_called_with("Sync from NINA", "Pick a profile first.")
+        self.open_profile()
+        self.c.model.toggle(["M1"])
+        self.c.open_sync()
+        self.mb.showinfo.assert_called_with("Sync from NINA", "Save or discard your changes first.")
+
+
+class SettingsWindowTests(GuiCase):
+    def test_disabling_a_profile_hides_it(self):
+        self.open_profile()
+        self.c.open_settings()
+        win = self.c.settings_window
+        self.assertEqual(win.tree.get_children(), ("P",))
+        win._picks["P"] = False
+        win.save()
+        self.assertEqual(list(self.m.profile.cget("values")), [])
+        self.assertFalse(config.AppConfig.load(self.cfg.path).enabled("P"))
+
+    def test_missing_database_is_refused(self):
+        self.c.open_settings()
+        win = self.c.settings_window
+        win.vars["scheduler_db"].set(os.path.join(self.d, "nope.sqlite"))
+        win.save()
+        self.assertEqual(self.mb.showerror.call_args.args[0], "Settings")
+        self.assertTrue(win.top.winfo_exists())
+
+    def test_unusable_database_rolls_the_config_back(self):
+        bad = os.path.join(self.d, "bad.sqlite")
+        open(bad, "w").write("not a database")
+        self.c.open_settings()
+        win = self.c.settings_window
+        win.vars["scheduler_db"].set(bad)
+        win.save()
+        self.assertIn("Not applied", self.mb.showerror.call_args.args[1])
+        self.assertEqual(self.cfg["scheduler_db"], self.db)
+
+    def test_edits_block_settings(self):
+        self.open_profile()
+        self.c.model.toggle(["M1"])
+        self.c.open_settings()
+        self.assertIsNone(self.c.settings_window)
+
+
+if __name__ == "__main__":
+    unittest.main()
