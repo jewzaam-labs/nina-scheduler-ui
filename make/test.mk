@@ -3,6 +3,7 @@
 # uncluttered. Copy to make/test.mk and add to root Makefile:
 #   -include make/test.mk
 
+.PHONY: test-unit test-coverage test-format test-lint test-typecheck test-complexity test-reachability
 
 test-unit: install-dev  ## Run pytest
 	$(PYTHON) -m pytest
@@ -21,3 +22,6 @@ test-typecheck: install-dev  ## Type check with mypy
 
 test-complexity: install-dev  ## Cyclomatic complexity check (xenon)
 	$(PYTHON) -m xenon $(PACKAGE_NAME) --max-absolute B --max-modules B --max-average A
+
+test-reachability:  ## Verify every content file is linked from CLAUDE.md or README.md
+	$(PYTHON) scripts/reachability.py --check

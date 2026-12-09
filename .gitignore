@@ -7,3 +7,12 @@ __pycache__/
 build/
 dist/
 .tmp-standards/
+*.py[cod]
+.eggs/
+htmlcov/
+mutants/
+.mutmut-cache
+.vscode/
+.idea/
+venv/
+.claude/settings.local.json

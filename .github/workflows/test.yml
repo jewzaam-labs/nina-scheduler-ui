@@ -31,4 +31,6 @@ jobs:
         run: make install-dev PY_SYS=python
 
       - name: Run tests with coverage
+        env:
+          NINA_SCHEDULER_UI_REQUIRE_DISPLAY: "1"   # GUI tests must run in CI, not skip
         run: xvfb-run -a make test-coverage

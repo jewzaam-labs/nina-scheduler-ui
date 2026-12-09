@@ -1,2 +1,3 @@
 include LICENSE
 include README.md
+recursive-include nina_scheduler_ui *.py

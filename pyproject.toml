@@ -30,5 +30,8 @@ include = ["nina_scheduler_ui*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.black]
+target-version = ["py313"]
+
 [tool.mypy]
 python_version = "3.13"
