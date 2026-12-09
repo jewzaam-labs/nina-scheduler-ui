@@ -1,7 +1,7 @@
 # nina-scheduler-ui
 
 [![test](https://github.com/thelenorith/nina-scheduler-ui/actions/workflows/test.yml/badge.svg)](https://github.com/thelenorith/nina-scheduler-ui/actions/workflows/test.yml)
-![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-blue)
+![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
 Desktop app to manage NINA Target Scheduler targets by **exposure count** and **active** state.
@@ -15,7 +15,7 @@ You set how many images you want per filter for each target and switch targets a
 
 ## Installation
 ### From Git
-No runtime dependencies: Python 3.13 or newer with tkinter (the standard Windows installer includes it; on Debian/Ubuntu `sudo apt install python3-tk`). Clone the repo, then:
+No runtime dependencies: Python 3.14 or newer with tkinter (the standard Windows installer includes it; on Debian/Ubuntu `sudo apt install python3-tk`). Clone the repo, then:
 
     python -m venv .venv
     .venv\Scripts\python -m pip install .
@@ -74,6 +74,6 @@ Profile names come from the NINA profile files (the id if a profile has none). `
 - Every column header sorts (click again to reverse). Sort, profile, filters and window size are remembered in `%LocalAppData%\nina-scheduler-ui\state.json` (`--state PATH` overrides). Closing with unsaved changes asks first. A target whose Active state you just changed stays listed (inactive or active, whatever the *show inactive* setting) until you Save, so Space can undo it.
 
 ## Development
-Python 3.13+. `make install-dev` creates `.venv` and installs the dev tools (pytest, pytest-cov, black, flake8, mypy, xenon); `make check` runs the whole gate: black, flake8, mypy, xenon (complexity), pytest and the 80 % coverage threshold. `make run` starts the app. The GUI tests need a display (on Linux CI they run under `xvfb-run`) and skip when there is none.
+Python 3.14+. `make install-dev` creates `.venv` and installs the dev tools (pytest, pytest-cov, black, flake8, mypy, xenon); `make check` runs the whole gate: black, flake8, mypy, xenon (complexity), pytest and the 80 % coverage threshold. `make run` starts the app. The GUI tests need a display (on Linux CI they run under `xvfb-run`) and skip when there is none.
 
 Layout: `nina_scheduler_ui/model.py` holds the staged edits, totals, sorting and filtering without tkinter; `controller.py` owns the hidden Tk root and coordinates `main_window.py`, `sync_window.py` and `settings_window.py` (Toplevel windows held by composition); `store.py` is the SQLite layer; `config.py` the settings; `dpi.py` the display scaling; `log.py` the command-line logging.

@@ -59,7 +59,7 @@ def profile_header(path):
             None,
         )
         return top["Id"].text, (top["Name"].text if "Name" in top else ""), folder
-    except (ET.ParseError, KeyError, OSError, StopIteration):
+    except ET.ParseError, KeyError, OSError, StopIteration:
         return None
 
 

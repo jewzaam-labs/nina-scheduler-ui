@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Desktop tool (Python 3.13, stdlib only: tkinter + sqlite3) to manage NINA Target Scheduler targets.
+Desktop tool (Python 3.14, stdlib only: tkinter + sqlite3) to manage NINA Target Scheduler targets.
 
 - What it is and how to run it: [README.md](README.md)
 - Current state and next steps: [STATUS.md](STATUS.md)

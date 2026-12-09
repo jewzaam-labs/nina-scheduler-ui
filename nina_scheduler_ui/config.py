@@ -54,7 +54,7 @@ def load_state(path):
     try:
         with open(path, encoding="utf-8") as f:
             saved = json.load(f)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return {}
     return saved if isinstance(saved, dict) else {}
 

@@ -8,7 +8,7 @@ name = "nina-scheduler-ui"
 version = "0.1.0"
 description = "Manage NINA Target Scheduler targets"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 license = {file = "LICENSE"}
 authors = [{name = "thelenorith"}]
 dependencies = []
@@ -31,7 +31,7 @@ include = ["nina_scheduler_ui*"]
 testpaths = ["tests"]
 
 [tool.black]
-target-version = ["py313"]
+target-version = ["py314"]
 
 [tool.mypy]
-python_version = "3.13"
+python_version = "3.14"
