@@ -241,6 +241,26 @@ class MainWindowTests(GuiCase):
         scaled.root.update_idletasks()
         self.assertTrue(scaled.main.geometry().startswith("1100x800"))
 
+    def test_menus_hold_the_occasional_actions_and_view_toggles(self):
+        top = self.c.main.top
+        menubar = top.nametowidget(top["menu"])
+        self.assertEqual(
+            [menubar.entrycget(i, "label") for i in range(2)], ["File", "View"]
+        )
+        file_menu = menubar.nametowidget(menubar.entrycget(0, "menu"))
+        labels = [file_menu.entrycget(i, "label") for i in range(3)]
+        self.assertEqual(labels, ["Reload", "Sync from NINA…", "Settings…"])
+        self.assertEqual(file_menu.entrycget(0, "accelerator"), "F5")
+        view_menu = menubar.nametowidget(menubar.entrycget(1, "menu"))
+        self.assertEqual(view_menu.entrycget(0, "label"), "With plans only")
+        view_menu.invoke(0)  # a check menu item: toggles the variable and the list
+        self.assertTrue(self.c.model.plans_only)
+        view_menu.invoke(1)
+        self.assertTrue(self.c.model.show_inactive)
+        self.open_profile()
+        file_menu.invoke(1)  # Sync from NINA…
+        self.assertIsNotNone(self.c.sync_window)
+
 
 class DryrunTests(GuiCase):
     dryrun = True

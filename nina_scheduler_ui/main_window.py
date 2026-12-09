@@ -62,6 +62,7 @@ class MainWindow:
 
     # ---- construction ----------------------------------------------------
     def _build_bar(self):
+        self._build_menu()
         bar = ttk.Frame(self.top)
         bar.pack(fill="x", padx=6, pady=6)
         c = self._controller
@@ -72,14 +73,10 @@ class MainWindow:
         self.profile.bind(
             "<<ComboboxSelected>>", lambda e: c.switch_profile(self.profile.get())
         )
-        for text, cmd in (
-            ("Reload", c.reload),
-            ("Sync from NINA…", c.open_sync),
-            ("Settings…", c.open_settings),
-        ):
-            ttk.Button(bar, text=text, command=cmd).pack(side="left", padx=(8, 0))
-        self.top.bind("<F5>", lambda e: c.reload())
-        self._build_filters(bar)
+        self.search = tk.StringVar()
+        self.search.trace_add("write", lambda *a: self.on_filter())
+        ttk.Label(bar, text="filter").pack(side="left", padx=(16, 4))
+        ttk.Entry(bar, textvariable=self.search, width=24).pack(side="left")
         self.save_btn = ttk.Button(bar, text="Save", command=c.save)
         self.save_btn.pack(side="right")
         self.discard_btn = ttk.Button(bar, text="Discard", command=c.discard)
@@ -89,21 +86,33 @@ class MainWindow:
         self.status = ttk.Label(self.top, anchor="w")
         self.status.pack(side="bottom", fill="x", padx=6)
 
-    def _build_filters(self, bar):
-        m = self._model
+    def _build_menu(self):
+        """File: the occasional actions. View: what the list shows."""
+        c, m = self._controller, self._model
+        menubar = tk.Menu(self.top, tearoff=False)
+        file_menu = tk.Menu(menubar, tearoff=False)
+        for label, mnemonic, key, command in (
+            ("Reload", 0, "F5", c.reload),
+            ("Sync from NINA…", 0, None, c.open_sync),
+            ("Settings…", 1, None, c.open_settings),  # S is taken by Sync
+        ):
+            file_menu.add_command(
+                label=label, underline=mnemonic, accelerator=key, command=command
+            )
+        menubar.add_cascade(label="File", underline=0, menu=file_menu)
         self.plans_only = tk.BooleanVar(value=m.plans_only)
         self.show_inactive = tk.BooleanVar(value=m.show_inactive)
-        for text, var in (
-            ("with plans only", self.plans_only),
-            ("show inactive", self.show_inactive),
+        view_menu = tk.Menu(menubar, tearoff=False)
+        for label, var in (
+            ("With plans only", self.plans_only),
+            ("Show inactive", self.show_inactive),
         ):
-            ttk.Checkbutton(bar, text=text, variable=var, command=self.on_filter).pack(
-                side="left", padx=8
+            view_menu.add_checkbutton(
+                label=label, underline=0, variable=var, command=self.on_filter
             )
-        self.search = tk.StringVar()
-        self.search.trace_add("write", lambda *a: self.on_filter())
-        ttk.Entry(bar, textvariable=self.search, width=18).pack(side="left")
-        ttk.Label(bar, text="filter").pack(side="left", padx=4)
+        menubar.add_cascade(label="View", underline=0, menu=view_menu)
+        self.top.config(menu=menubar)
+        self.top.bind("<F5>", lambda e: c.reload())
 
     def _build_body(self):
         pw = ttk.PanedWindow(self.top, orient="vertical")
