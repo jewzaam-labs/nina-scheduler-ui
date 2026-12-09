@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 LOCAL = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
 DEFAULT_PATH = os.path.join(LOCAL, "nina-scheduler-ui", "config.json")
 
+DEFAULT_STATE_PATH = os.path.join(LOCAL, "nina-scheduler-ui", "state.json")
+
 DEFAULTS = {
     "scheduler_db": os.path.join(LOCAL, "NINA", "SchedulerPlugin", "schedulerdb.sqlite"),   # the Target Scheduler plugin's database
     "nina_profiles_dir": os.path.join(LOCAL, "NINA", "Profiles"),                           # *.profile files (names, saved-target folders)
@@ -29,6 +31,16 @@ def write_json(path, data, *, dryrun=False):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     os.replace(tmp, path)
+
+
+def load_state(path):
+    """The remembered window state (sort order, size, last profile); {} when unusable."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return saved if isinstance(saved, dict) else {}
 
 
 class AppConfig:

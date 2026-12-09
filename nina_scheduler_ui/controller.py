@@ -1,0 +1,278 @@
+"""AppController: owns the hidden Tk root, the model and the windows."""
+
+import logging
+import os
+import tkinter as tk
+from tkinter import filedialog, messagebox
+
+from nina_scheduler_ui import config, dpi
+from nina_scheduler_ui import nina_targets as nt
+from nina_scheduler_ui import store as st
+from nina_scheduler_ui.main_window import MainWindow
+from nina_scheduler_ui.model import TargetModel
+from nina_scheduler_ui.settings_window import SettingsWindow
+from nina_scheduler_ui.sync_window import SyncWindow
+
+logger = logging.getLogger(__name__)
+PATH_KEYS = ("scheduler_db", "nina_profiles_dir")
+
+
+class AppController:
+    def __init__(
+        self,
+        store,
+        cfg,
+        *,
+        state_path=config.DEFAULT_STATE_PATH,
+        force=False,
+        dryrun=False,
+        dpi_scale=None,
+        _utest=False,
+    ):
+        self.cfg, self.state_path = cfg, state_path
+        self.force, self.dryrun, self._utest = force, dryrun, _utest
+        self.root = tk.Tk()
+        self.root.report_callback_exception = self._report_exception
+        self.dpi_scale = dpi.apply_dpi_scaling(self.root, override=dpi_scale)
+        self.root.withdraw()  # only the Toplevel windows are shown
+        saved = config.load_state(state_path)
+        self.model = TargetModel(
+            store,
+            sort_key=saved.get("sort_key"),
+            sort_rev=saved.get("sort_rev", False),
+            plans_only=saved.get("plans_only", False),
+            show_inactive=saved.get("show_inactive", False),
+        )
+        self.saved_profile = saved.get("profile")
+        self.main = MainWindow(
+            self.root, self, self.model, dpi_scale=self.dpi_scale, saved=saved
+        )
+        self.sync_window = None
+        self.settings_window = None
+        label = self.model.label_of(self.saved_profile)
+        if label:
+            self.main.profile.set(label)
+            self.switch_profile(label)
+
+    @staticmethod
+    def _report_exception(exc_type, exc, tb):
+        logger.critical("uncaught exception in a callback", exc_info=(exc_type, exc, tb))
+
+    def run(self):
+        self.root.mainloop()
+
+    def update(self):
+        self.root.update()
+
+    # ---- main window actions ---------------------------------------------
+    def close(self):
+        if self.model.has_pending and not messagebox.askyesno(
+            "Unsaved changes", "Close and discard unsaved changes?"
+        ):
+            return
+        self.save_state()
+        self.root.destroy()
+
+    def save_state(self):
+        state = {
+            **self.model.view_state(),
+            "geometry": self.main.geometry(),
+            "profile": self.model.profile_id or self.saved_profile,
+        }
+        try:
+            config.write_json(self.state_path, state, dryrun=self.dryrun)
+        except OSError:
+            logger.warning("could not save the window state", exc_info=True)
+
+    def switch_profile(self, label):
+        m = self.model
+        if m.has_pending and not messagebox.askyesno(
+            "Unsaved changes", "Discard unsaved changes?"
+        ):
+            self.main.profile.set(m.label_of(m.profile_id))
+            return
+        m.load_profile(m.profile_for(label))
+        self.main.refresh()
+
+    def reload(self):
+        """Re-read targets, plans and templates from the scheduler database."""
+        m = self.model
+        if m.profile_id is None:
+            return
+        if m.has_pending and not messagebox.askyesno(
+            "Unsaved changes", "Reloading discards unsaved changes. Continue?"
+        ):
+            return
+        m.reload()
+        self.main.reset_form()
+        self.main.refresh()
+        self.main.set_status("reloaded from the database")
+
+    def discard(self):
+        self.model.discard()
+        self.main.reset_form()
+        self.main.refresh()
+
+    def save(self):
+        if not self.model.has_pending:
+            return
+        try:
+            written = self.model.save()
+        except Exception as e:
+            messagebox.showerror("Save failed, nothing written", str(e))
+            return
+        self.main.reset_form()
+        self.main.refresh()
+        if self.dryrun:
+            self.main.set_status(f"dry run, nothing written ({len(written)} changes)")
+        else:
+            self.main.set_status(f"saved {len(written)} changes")
+
+    # ---- NINA sync -------------------------------------------------------
+    def _nina_profile(self):
+        """The NINA profile to sync from; asks for the folder when it is not found."""
+        prof = nt.discover(self.cfg["nina_profiles_dir"]).get(self.model.profile_id)
+        if prof is not None and prof["folder"] and os.path.isdir(prof["folder"]):
+            return prof
+        if prof is None:
+            why = "No NINA profile file for this profile was found"
+        else:
+            why = f"The targets folder does not exist: {prof['folder']}"
+        if not messagebox.askyesno(
+            "Sync from NINA", f"{why}. Pick the saved-targets folder yourself?"
+        ):
+            return None
+        folder = filedialog.askdirectory(
+            title="NINA saved targets folder (the Targets folder)", mustexist=True
+        )
+        if not folder:
+            return None
+        name = os.path.basename(os.path.dirname(folder)) or "chosen folder"
+        return {"name": name, **nt.load_folder(folder)}
+
+    def open_sync(self):
+        """Compare NINA's saved targets for this profile with the scheduler."""
+        m = self.model
+        if m.profile_id is None:
+            messagebox.showinfo("Sync from NINA", "Pick a profile first.")
+            return
+        if m.has_pending:
+            messagebox.showinfo("Sync from NINA", "Save or discard your changes first.")
+            return
+        prof = self._nina_profile()
+        if prof is None:
+            return
+        self.sync_window = SyncWindow(
+            self.main.top,
+            self,
+            prof=prof,
+            plan=m.store.sync_plan(m.profile_id, prof["targets"]),
+            missing=m.store.missing_guids(),
+            dpi_scale=self.dpi_scale,
+            _utest=self._utest,
+        )
+
+    def apply_sync(self, *, parent, create, update, deactivate):
+        """Apply the ticked changes; False (and a message) when nothing was written."""
+        m = self.model
+        try:
+            m.store.apply_sync(
+                m.profile_id, create=create, update=update, deactivate=deactivate
+            )
+        except Exception as e:
+            messagebox.showerror("Sync failed, nothing written", str(e), parent=parent)
+            return False
+        self.main.reset_form()
+        m.reload()
+        self.main.refresh()
+        self.main.set_status(
+            f"synced: {len(create)} new, {len(update)} moved, "
+            f"{len(deactivate)} made inactive"
+        )
+        return True
+
+    def fill_guids(self, *, parent):
+        """Number of guids filled, or None when declined or failed."""
+        store = self.model.store
+        if not messagebox.askyesno(
+            "Fill missing guids",
+            f"{sum(store.missing_guids().values())} rows have no guid. Continue?",
+            parent=parent,
+        ):
+            return None
+        try:
+            return store.backfill_guids()
+        except Exception as e:
+            messagebox.showerror("Failed, nothing written", str(e), parent=parent)
+            return None
+
+    # ---- settings --------------------------------------------------------
+    def open_settings(self):
+        if self.model.has_pending:
+            messagebox.showinfo("Settings", "Save or discard your changes first.")
+            return
+        self.settings_window = SettingsWindow(
+            self.main.top,
+            self,
+            cfg=self.cfg,
+            profiles=self.model.store.all_profiles(),
+            dpi_scale=self.dpi_scale,
+            _utest=self._utest,
+        )
+
+    def apply_settings(self, *, parent, scheduler_db, nina_profiles_dir, picks):
+        """Apply and save the settings; False (and a message) when they do not work."""
+        cfg = self.cfg
+        if not os.path.isfile(scheduler_db):
+            messagebox.showerror(
+                "Settings", f"Scheduler database not found: {scheduler_db}", parent=parent
+            )
+            return False
+        old = {k: cfg[k] for k in PATH_KEYS}
+        old_profiles = {k: dict(v) for k, v in cfg["profiles"].items()}
+        cfg["scheduler_db"], cfg["nina_profiles_dir"] = scheduler_db, nina_profiles_dir
+        for pid, on in picks.items():
+            if on != cfg.enabled(pid):
+                cfg.set_enabled(pid, on)
+        try:
+            self.reopen()
+        except (OSError, RuntimeError, ValueError) as e:
+            for k, v in old.items():
+                cfg[k] = v
+            cfg["profiles"] = old_profiles
+            messagebox.showerror("Settings", f"Not applied: {e}", parent=parent)
+            return False
+        cfg.save()
+        return True
+
+    def reopen(self):
+        """Open the scheduler DB named in the config and rebuild the profile list.
+        Raises before changing anything if the database cannot be opened."""
+        m = self.model
+        new = st.Store(
+            self.cfg["scheduler_db"],
+            force=self.force,
+            settings=self.cfg,
+            dryrun=self.dryrun,
+        )
+        m.store.conn.close()
+        previous = m.profile_id
+        m.reopen(new)
+        self.main.reset_form()
+        self.main.set_profiles(m.labels)
+        self.main.clear()
+        match = m.label_of(previous)
+        if match:
+            self.main.profile.set(match)
+            self.switch_profile(match)
+        else:
+            self.main.set_status("settings applied; pick a profile")
+
+
+def report_error(title, text):
+    """Show an error before the main window exists."""
+    root = tk.Tk()
+    root.withdraw()
+    messagebox.showerror(title, text)
+    root.destroy()
+

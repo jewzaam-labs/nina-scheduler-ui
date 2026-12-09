@@ -14,7 +14,7 @@ class MainTests(unittest.TestCase):
         self.state = os.path.join(self.d, "state.json")
 
     def run_main(self, *argv):
-        with mock.patch.object(app.app, "App") as App, mock.patch.object(app.st, "Store") as Store, mock.patch.object(app, "report_error") as err, mock.patch.object(app.log, "setup_logging") as self.setup:
+        with mock.patch("nina_scheduler_ui.controller.AppController") as App, mock.patch.object(app.st, "Store") as Store, mock.patch("nina_scheduler_ui.controller.report_error") as err, mock.patch.object(app.log, "setup_logging") as self.setup:
             rc = app.main(["--config", self.cfg_path, "--state", self.state, *argv])
         return rc, App, Store, err
 
@@ -26,7 +26,7 @@ class MainTests(unittest.TestCase):
         cfg = Store.call_args.kwargs["settings"]
         self.assertEqual((cfg["scheduler_db"], cfg["nina_profiles_dir"]), ("X.sqlite", "P"))
         self.assertEqual((App.call_args.kwargs["state_path"], App.call_args.kwargs["force"]), (self.state, True))
-        App.return_value.mainloop.assert_called_once()
+        App.return_value.run.assert_called_once()
         self.assertNotIn("X.sqlite", open(self.cfg_path).read())          # overrides are for this run only
 
     def test_defaults_come_from_the_config_file(self):
@@ -35,7 +35,7 @@ class MainTests(unittest.TestCase):
         self.assertEqual((rc, Store.call_args.args[0], Store.call_args.kwargs["force"]), (app.EXIT_SUCCESS, "from-config.sqlite", False))
 
     def test_unusable_database_exits_with_an_error(self):
-        with mock.patch.object(app.st, "Store", side_effect=FileNotFoundError("scheduler DB not found: Y")),                 mock.patch.object(app.app, "App") as App, mock.patch.object(app, "report_error") as err:
+        with mock.patch.object(app.st, "Store", side_effect=FileNotFoundError("scheduler DB not found: Y")), mock.patch.object(app.log, "setup_logging"), mock.patch("nina_scheduler_ui.controller.AppController") as App, mock.patch("nina_scheduler_ui.controller.report_error") as err:
             rc = app.main(["--config", self.cfg_path, "--state", self.state])
         self.assertEqual(rc, app.EXIT_ERROR)
         self.assertIn("scheduler DB not found", err.call_args.args[1])
