@@ -25,7 +25,7 @@ graph LR
 - A project belongs to a profile. The app lists projects in state 0 (draft) and 1 (active).
 - One project holds one target, or the panels of one mosaic.
 - An exposure plan says how many frames (`desired`) of one filter, taken with one template, the target should get. `exposure = -1` means "use the template's default exposure".
-- "Dither after every" is set on the exposure template (`-1` means use the project's setting). That replaced the LRGB/SHO project pairs.
+- "Dither after every" is set on the exposure template (`-1` means use the project's setting). The app therefore expects one project per target.
 
 ## What the app writes
 
@@ -38,7 +38,7 @@ graph LR
 | Sync, not in NINA | `target.active = 0` for ticked rows. |
 | Fill guids | A new guid on every empty one in project, target, exposureplan, exposuretemplate, acquiredimage and profilepreference. |
 
-Rule weights for a new project are the ones the old script used (stored times 100): Meridian Window Priority 75, Mosaic Completion 0, Percent Complete 20, Project Priority 100, Setting Soonest 50, Target Switch Penalty 33.
+Rule weights for a new project are (stored times 100): Meridian Window Priority 75, Mosaic Completion 0, Percent Complete 20, Project Priority 100, Setting Soonest 50, Target Switch Penalty 33.
 
 Hours are `desired * exposure / 3600`, using the template's default exposure when the plan has `-1`.
 

@@ -5,7 +5,7 @@ The app edits two things in the NINA Target Scheduler plugin's database: how man
 ## Before you start
 
 - NINA does not need to be stopped. The app keeps the database open, so do not run another tool that rewrites the same file while you have unsaved edits.
-- The database must have one project per target, the layout the one-time merge of the LRGB and SHO project pairs produced, with dither set on the exposure templates. Targets still in paired projects show up as separate rows.
+- The database must have one project per target, with dither set on the exposure templates. Targets split over several projects show up as separate rows.
 - Only schema `user_version` 23 is verified. Any other version is refused unless you start with `--force`.
 - To try it safely, start with `--dryrun`: everything works, nothing is written, and each write is logged as `[DRYRUN] Would ...`.
 
