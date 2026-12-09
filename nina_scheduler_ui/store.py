@@ -30,8 +30,13 @@ class Store:
             raise FileNotFoundError(f"scheduler DB not found: {self.db_path}")
         self.conn = sqlite3.connect(self.db_path)
         self.conn.row_factory = sqlite3.Row
-        v = self.conn.execute("pragma user_version").fetchone()[0]
+        try:
+            v = self.conn.execute("pragma user_version").fetchone()[0]
+        except sqlite3.DatabaseError as e:  # not an SQLite file
+            self.conn.close()
+            raise RuntimeError(f"cannot read scheduler DB {self.db_path}: {e}") from e
         if v not in KNOWN_USER_VERSIONS and not force:
+            self.conn.close()
             raise RuntimeError(f"scheduler DB user_version {v} not verified (expected {sorted(KNOWN_USER_VERSIONS)})")
         self.settings = settings   # AppConfig, or None (only the profile enable switch and NINA names need it)
         self.nina = nina_profiles(settings["nina_profiles_dir"]) if settings else {}
