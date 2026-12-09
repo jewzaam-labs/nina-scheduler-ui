@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
@@ -34,6 +35,7 @@ class T(unittest.TestCase):
         c.commit()
         c.close()
         self.s = Store(self.path)
+        self.addCleanup(self.s.close)
 
     def q(self, sql):
         return [tuple(r) for r in self.s.conn.execute(sql).fetchall()]
@@ -137,6 +139,7 @@ class SyncTests(unittest.TestCase):
         c.commit()
         c.close()
         self.s = Store(self.path)
+        self.addCleanup(self.s.close)
 
     def q(self, sql):
         return [tuple(r) for r in self.s.conn.execute(sql).fetchall()]
@@ -227,8 +230,10 @@ class DryrunTests(unittest.TestCase):
     def setUp(self):
         base = SyncTests("test_guid_backfill")
         base.setUp()
+        self.addCleanup(base.s.close)
         self.path = base.path
         self.s = Store(self.path, dryrun=True)
+        self.addCleanup(self.s.close)
         self.q = base.q.__func__.__get__(self)
 
     def test_nothing_is_written(self):
@@ -257,31 +262,32 @@ class NinaTests(unittest.TestCase):
         d = tempfile.mkdtemp()
         tdir = os.path.join(d, "Targets")
         os.makedirs(tdir)
-        open(os.path.join(d, "abc.profile"), "w", encoding="utf-8").write(
+        Path(os.path.join(d, "abc.profile")).write_text(
             '<Profile xmlns="http://schemas.datacontract.org/2004/07/NINA.Profile">'
             "<Id>abc</Id><Name>Rig</Name>"
             f"<SequenceSettings><SequencerTargetsFolder>{tdir}"
             "</SequencerTargetsFolder></SequenceSettings></Profile>"
         )
-        json.dump(
-            {
-                "Target": {
-                    "TargetName": 'Cat\'s "Paw" Panel 2',
-                    "PositionAngle": 15,
-                    "InputCoordinates": {
-                        "RAHours": 17,
-                        "RAMinutes": 30,
-                        "RASeconds": 36,
-                        "DecDegrees": -35,
-                        "DecMinutes": 30,
-                        "DecSeconds": 0,
-                        "NegativeDec": True,
-                    },
+        Path(os.path.join(tdir, "a.json")).write_text(
+            json.dumps(
+                {
+                    "Target": {
+                        "TargetName": 'Cat\'s "Paw" Panel 2',
+                        "PositionAngle": 15,
+                        "InputCoordinates": {
+                            "RAHours": 17,
+                            "RAMinutes": 30,
+                            "RASeconds": 36,
+                            "DecDegrees": -35,
+                            "DecMinutes": 30,
+                            "DecSeconds": 0,
+                            "NegativeDec": True,
+                        },
+                    }
                 }
-            },
-            open(os.path.join(tdir, "a.json"), "w", encoding="utf-8"),
+            )
         )
-        open(os.path.join(tdir, "bad.json"), "w").write("{nope")
+        Path(os.path.join(tdir, "bad.json")).write_text("{nope")
         r = nt.discover(d)["abc"]
         self.assertEqual(r["name"], "Rig")
         self.assertEqual(len(r["errors"]), 1)

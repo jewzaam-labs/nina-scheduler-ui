@@ -1,0 +1,82 @@
+# nina-scheduler-ui: how it works
+
+What the app reads and writes in the scheduler database, the assumptions behind it and how the code is laid out.
+
+## The data model it relies on
+
+The Target Scheduler plugin keeps its plan in SQLite (`schedulerdb.sqlite`):
+
+```mermaid
+graph LR
+    profile["NINA profile (id)"]
+    project["project (priority, state)"]
+    target["target (active, coordinates)"]
+    plan["exposureplan (desired, accepted)"]
+    template["exposuretemplate (filter, exposure, dither)"]
+    weight["ruleweight (per project)"]
+
+    profile --> project
+    project --> target
+    target --> plan
+    template --> plan
+    project --> weight
+```
+
+- A project belongs to a profile. The app lists projects in state 0 (draft) and 1 (active).
+- One project holds one target, or the panels of one mosaic.
+- An exposure plan says how many frames (`desired`) of one filter, taken with one template, the target should get. `exposure = -1` means "use the template's default exposure".
+- "Dither after every" is set on the exposure template (`-1` means use the project's setting). That replaced the LRGB/SHO project pairs.
+
+## What the app writes
+
+| Action | Writes |
+|---|---|
+| Change a desired count | Updates `exposureplan.desired`; inserts a plan (`exposure = -1`, nothing acquired or accepted) when the filter has none. |
+| Untick / tick Active | `target.active` 0 / 1. The project is not touched. |
+| Sync, new target | A `project` (copy of the profile's latest, priority 0, state active, new guid), its six `ruleweight` rows and a `target`. No plans. |
+| Sync, coordinates | The target's RA, Dec and rotation. |
+| Sync, not in NINA | `target.active = 0` for ticked rows. |
+| Fill guids | A new guid on every empty one in project, target, exposureplan, exposuretemplate, acquiredimage and profilepreference. |
+
+Rule weights for a new project are the ones the old script used (stored times 100): Meridian Window Priority 75, Mosaic Completion 0, Percent Complete 20, Project Priority 100, Setting Soonest 50, Target Switch Penalty 33.
+
+Hours are `desired * exposure / 3600`, using the template's default exposure when the plan has `-1`.
+
+## Safety
+
+- Every write is one transaction that also increments the `db_changes` counter table, so scripts that watch it see the change. A failure rolls everything back.
+- `user_version` must be a verified one (23) or the database is refused; `--force` overrides.
+- The app never creates a database and never deletes rows.
+- Count and Active edits are staged in memory and reach the database on Save. Sync and guid fill apply immediately.
+- `--dryrun` logs every write as `[DRYRUN] Would ...` and skips it, including config and state files.
+
+## Matching NINA targets to scheduler targets
+
+NINA's saved-target files carry no stable id, so Sync matches by name, ignoring case and quote characters. Mosaic panels (` Panel n`) collapse to one project. Coordinates come from the file's `InputCoordinates` (hours, minutes, seconds for RA; degrees, minutes, seconds and sign for Dec) and `PositionAngle`.
+
+If two profiles have the same name, the drop-down shows the start of the id in brackets after it.
+
+## Code layout
+
+```mermaid
+graph TD
+    main["__main__.py: CLI, opens the Store"]
+    controller["controller.py: owns the Tk root"]
+    windows["main_window, sync_window, settings_window"]
+    model["model.py: staged edits, totals, sort, filter"]
+    store["store.py: SQLite layer"]
+    nina["nina_targets.py: .profile and target JSON"]
+    config["config.py: config and state files"]
+
+    main --> controller
+    controller --> windows
+    controller --> model
+    controller --> store
+    controller --> config
+    model --> store
+    store --> nina
+```
+
+The root is a hidden `tk.Tk` owned by the controller; each window is a `Toplevel` it holds. `model.py` has no tkinter, so the edit logic is tested without a display. `dpi.py` scales fonts and sizes, `log.py` sets up command-line logging.
+
+`make check` runs black, flake8, mypy, xenon (complexity), pytest with an 80 % coverage floor and the reachability check. GUI tests need a display (CI uses `xvfb-run`) and skip without one unless `NINA_SCHEDULER_UI_REQUIRE_DISPLAY` is set.

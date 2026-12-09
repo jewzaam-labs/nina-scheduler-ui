@@ -26,7 +26,6 @@ EXCLUDED_PREFIXES = (
     "scripts/",
     "tests/",
     "make/",
-    "docs/",  # screenshots: indexed in docs/README.md, not documents
     "nina_scheduler_ui/",
     "nina_scheduler_ui.egg-info/",
 )

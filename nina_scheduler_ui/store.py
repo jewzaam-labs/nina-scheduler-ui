@@ -84,6 +84,9 @@ class Store:
         """Profile name: the NINA profile's name, else the id."""
         return self.nina.get(pid, {}).get("name") or pid
 
+    def close(self):
+        self.conn.close()
+
     def profiles(self):
         """[(profile_id, label)] for enabled profiles that have projects, sorted by
         label. Equal labels get the id appended."""

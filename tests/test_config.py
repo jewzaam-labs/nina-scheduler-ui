@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import os
 import sqlite3
 import tempfile
@@ -42,7 +43,7 @@ class ConfigTests(unittest.TestCase):
         self.nina = os.path.join(self.d, "Profiles")
         os.makedirs(self.nina)
         for i, n in (("A", "Rig A"), ("D", "Only in NINA")):
-            open(os.path.join(self.nina, i + ".profile"), "w", encoding="utf-8").write(
+            Path(os.path.join(self.nina, i + ".profile")).write_text(
                 XML.format(i=i, n=n, f=os.path.join(self.d, "T" + i))
             )
         self.path = os.path.join(self.d, "cfg", "config.json")
@@ -78,7 +79,7 @@ class ConfigTests(unittest.TestCase):
         c2 = appconfig.AppConfig.load(self.path)
         self.assertFalse(c2.enabled("A"))
         self.assertTrue(c2.enabled("B"))
-        open(self.path, "w").write(
+        Path(self.path).write_text(
             json.dumps({"scheduler_db": "x"})
         )  # a hand-written file only needs the keys it changes
         c3 = appconfig.AppConfig.load(self.path)
@@ -88,6 +89,7 @@ class ConfigTests(unittest.TestCase):
     def test_profiles_enabled_and_labels(self):
         c = self.cfg()
         s = Store(self.db, settings=c)
+        self.addCleanup(s.close)
         self.assertEqual(
             s.profiles(), [("B", "B"), ("A", "Rig A")]
         )  # sorted by label; NINA name, else the id
@@ -106,11 +108,13 @@ class ConfigTests(unittest.TestCase):
         )
 
     def test_equal_labels_get_the_id(self):
-        open(os.path.join(self.nina, "B.profile"), "w", encoding="utf-8").write(
+        Path(os.path.join(self.nina, "B.profile")).write_text(
             XML.format(i="B", n="Rig A", f="")
         )  # same name as profile A
+        s = Store(self.db, settings=self.cfg())
+        self.addCleanup(s.close)
         self.assertEqual(
-            Store(self.db, settings=self.cfg()).profiles(),
+            s.profiles(),
             [("A", "Rig A (A)"), ("B", "Rig A (B)")],
         )
 
@@ -122,14 +126,14 @@ class ConfigTests(unittest.TestCase):
             ('{"scheduler_db": 3}', "scheduler_db"),
             ('{"profiles": []}', "profiles"),
         ):
-            open(self.path, "w").write(text)
+            Path(self.path).write_text(text)
             with self.assertRaises(ValueError) as e:
                 appconfig.AppConfig.load(self.path)
             self.assertIn(part, str(e.exception), text)
 
     def test_unknown_keys_are_dropped(self):
         os.makedirs(os.path.dirname(self.path))
-        open(self.path, "w").write(json.dumps({"scheduler_db": "x", "junk": 1}))
+        Path(self.path).write_text(json.dumps({"scheduler_db": "x", "junk": 1}))
         self.assertNotIn("junk", appconfig.AppConfig.load(self.path).data)
 
     def test_dryrun_creates_and_writes_nothing(self):
