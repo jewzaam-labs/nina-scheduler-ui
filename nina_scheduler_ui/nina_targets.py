@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def clean_name(name):
-    """No quote characters in scheduler target names (as the existing script does)."""
+    """No quote characters in scheduler target names."""
     return name.replace('"', "").replace("'", "").strip()
 
 

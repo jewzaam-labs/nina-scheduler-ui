@@ -9,7 +9,6 @@ Desktop app to manage NINA Target Scheduler targets by exposure count and active
 
 - [User guide](docs/user-guide.md): the routine, every window, Sync from NINA, Settings, keyboard, troubleshooting.
 - [How it works](docs/how-it-works.md): what is read and written in the database, safety, code layout.
-- [STATUS.md](STATUS.md): current state. [CLAUDE.md](CLAUDE.md): notes for agents working in the repo.
 
 ## Overview
 
@@ -20,7 +19,7 @@ You set how many images you want per filter for each target and switch targets a
 - Bring new targets and changed coordinates over from NINA's saved targets (File > Sync from NINA).
 - Nothing is written until Save, and a dry-run mode writes nothing at all.
 
-It expects one project per target, the layout the one-time merge of the LRGB and SHO projects produces.
+It expects one project per target, with dither set on the exposure templates.
 
 ## Installation
 
