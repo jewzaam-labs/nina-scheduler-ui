@@ -24,14 +24,13 @@ class AppController:
         cfg,
         *,
         state_path=config.DEFAULT_STATE_PATH,
-        force=False,
         dryrun=False,
         dpi_scale=None,
         root=None,
         _utest=False,
     ):
         self.cfg, self.state_path = cfg, state_path
-        self.force, self.dryrun, self._utest = force, dryrun, _utest
+        self.dryrun, self._utest = dryrun, _utest
         self.root = root or tk.Tk()  # tests share one root
         self.root.report_callback_exception = self._report_exception
         self.dpi_scale = dpi.apply_dpi_scaling(self.root, override=dpi_scale)
@@ -263,12 +262,7 @@ class AppController:
         """Open the scheduler DB named in the config and rebuild the profile list.
         Raises before changing anything if the database cannot be opened."""
         m = self.model
-        new = st.Store(
-            self.cfg["scheduler_db"],
-            force=self.force,
-            settings=self.cfg,
-            dryrun=self.dryrun,
-        )
+        new = open_store(self.cfg, dryrun=self.dryrun)
         m.store.close()
         previous = m.profile_id
         m.reopen(new)
@@ -281,6 +275,38 @@ class AppController:
             self.switch_profile(match)
         else:
             self.main.set_status("settings applied; pick a profile")
+
+
+def open_store(cfg, *, dryrun=False):
+    """The scheduler store named in the config. A schema version the developers have
+    not verified, with all the structure the app needs, is used only if the user
+    agrees; the answer is remembered in the config. Anything else raises."""
+    try:
+        return st.Store(cfg["scheduler_db"], settings=cfg, dryrun=dryrun)
+    except st.NewSchemaVersion as e:
+        text = (
+            f"The scheduler database has schema version {e.version}; this app is "
+            f"verified with {sorted(st.KNOWN_USER_VERSIONS)}. It has every table and "
+            "column the app uses, so it will probably work, but it has not been "
+            "tested.\n\nUse it? If you choose No the app does not open it."
+        )
+        if not _ask_yes_no("New scheduler database version", text):
+            raise RuntimeError(f"schema version {e.version} not accepted") from e
+        cfg.accept_version(e.version)
+        return st.Store(cfg["scheduler_db"], settings=cfg, dryrun=dryrun)
+
+
+def _ask_yes_no(title, text):
+    """A question before the main window exists (or beside it)."""
+    root = tk._default_root or tk.Tk()
+    created = tk._default_root is None
+    if created:
+        root.withdraw()
+    try:
+        return messagebox.askyesno(title, text)
+    finally:
+        if created:
+            root.destroy()
 
 
 def report_error(title, text):

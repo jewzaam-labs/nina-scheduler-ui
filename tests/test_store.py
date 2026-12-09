@@ -3,13 +3,16 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
-from nina_scheduler_ui.store import Store
+from nina_scheduler_ui.config import AppConfig
+from nina_scheduler_ui.store import NewSchemaVersion, Store
 
 DDL = """
 create table project (Id integer primary key, profileId text, name text, state
-  integer, priority integer);
+  integer, priority integer, createdate integer, activedate integer,
+  inactivedate integer, isMosaic integer, guid text);
 create table target (Id integer primary key, name text, active integer, projectid
-  integer);
+  integer, ra real, dec real, epochcode integer, rotation real, roi real,
+  guid text);
 create table exposuretemplate (Id integer primary key, profileId text, name text,
   defaultexposure real);
 create table exposureplan (Id integer primary key, profileId text, exposure real,
@@ -20,8 +23,9 @@ create table ruleweight (Id integer primary key, name text, weight real, project
   integer);
 pragma user_version=23;
 insert into exposuretemplate values (1,'P','L',15),(2,'P','R',60),(3,'P','S',300);
-insert into project values (1,'P','M1',1,0),(3,'P','M2',3,0);
-insert into target values (1,'M1',1,1),(3,'M2',1,3);
+insert into project (Id,profileId,name,state,priority) values
+  (1,'P','M1',1,0),(3,'P','M2',3,0);
+insert into target (Id,name,active,projectid) values (1,'M1',1,1),(3,'M2',1,3);
 insert into exposureplan values (1,'P',-1,100,0,40,1,1,1,'g1');
 """
 
@@ -75,17 +79,10 @@ class T(unittest.TestCase):
     def test_target_must_be_unique_and_open(self):
         with self.assertRaises(ValueError):
             self.s.plan_target("P", "M2", "L")  # M2 sits in a closed project
-        (
-            self.s.conn.execute(
-                "insert into project values (9,'P','M1 again',1,0); "
-                "insert into target values (9,'M1',1,9)"
-            )
-            if False
-            else None
-        )
         self.s.conn.executescript(
-            "insert into project values (9,'P','M1 again',1,0); "
-            "insert into target values (9,'M1',1,9);"
+            "insert into project (Id,profileId,name,state,priority) "
+            "values (9,'P','M1 again',1,0); "
+            "insert into target (Id,name,active,projectid) values (9,'M1',1,9);"
         )
         with self.assertRaises(ValueError):
             self.s.plan_target("P", "M1", "L")  # two projects hold an 'M1'
@@ -95,11 +92,34 @@ class T(unittest.TestCase):
             self.s.apply("P", {"M1": {"hidden": True, "counts": {"L": -1}}})
         self.assertEqual(self.q("select active from target where Id=1"), [(1,)])
 
-    def test_unknown_version_refused(self):
-        self.s.conn.execute("pragma user_version=99")
+    def set_version(self, v):
+        self.s.conn.execute(f"pragma user_version={v}")
         self.s.conn.commit()
-        with self.assertRaises(RuntimeError):
+
+    def test_new_version_with_the_structure_needs_the_users_say(self):
+        self.set_version(99)
+        with self.assertRaises(NewSchemaVersion) as cm:
             Store(self.path)
+        self.assertEqual(cm.exception.version, 99)
+
+    def test_an_accepted_version_opens(self):
+        self.set_version(99)
+        s = Store(self.path, settings=AppConfig({"accepted_schema_versions": [99]}))
+        self.addCleanup(s.conn.close)
+
+    def test_missing_structure_is_refused_even_for_a_known_version(self):
+        self.s.conn.execute("alter table target drop column roi")
+        self.s.conn.commit()
+        with self.assertRaisesRegex(RuntimeError, "target.roi") as cm:
+            Store(self.path)
+        self.assertNotIsInstance(cm.exception, NewSchemaVersion)
+
+    def test_missing_structure_is_refused_for_a_new_version_too(self):
+        self.s.conn.execute("alter table exposureplan drop column desired")
+        self.set_version(99)
+        with self.assertRaisesRegex(RuntimeError, "exposureplan.desired") as cm:
+            Store(self.path)
+        self.assertNotIsInstance(cm.exception, NewSchemaVersion)
 
 
 class SyncTests(unittest.TestCase):

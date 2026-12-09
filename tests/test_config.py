@@ -7,21 +7,28 @@ import unittest
 from unittest import mock
 
 from nina_scheduler_ui import config as appconfig
+from nina_scheduler_ui import controller
 from nina_scheduler_ui.store import Store
 
 DB = """
 create table project (Id integer primary key, profileId text, name text, state
-  integer, priority integer);
+  integer, priority integer, createdate integer, activedate integer,
+  inactivedate integer, isMosaic integer, guid text);
 create table target (Id integer primary key, name text, active integer, projectid
-  integer);
+  integer, ra real, dec real, epochcode integer, rotation real, roi real,
+  guid text);
 create table exposuretemplate (Id integer primary key, profileId text, name text,
   filtername text, defaultexposure real);
 create table exposureplan (Id integer primary key, profileId text, exposure real,
   desired integer, acquired integer, accepted integer, targetid integer,
-  exposureTemplateId integer);
+  exposureTemplateId integer, enabled integer, guid text);
+create table ruleweight (Id integer primary key, name text, weight real,
+  projectid integer);
 pragma user_version=23;
-insert into project values (1,'A','M1',1,0),(2,'B','M2',1,0),(3,'A','M3',3,0);
-insert into target values (1,'M1',1,1),(2,'M2',1,2),(3,'M3',1,3);
+insert into project (Id,profileId,name,state,priority) values
+  (1,'A','M1',1,0),(2,'B','M2',1,0),(3,'A','M3',3,0);
+insert into target (Id,name,active,projectid) values
+  (1,'M1',1,1),(2,'M2',1,2),(3,'M3',1,3);
 insert into exposuretemplate values (1,'A','L','L',15),(2,'C','L','L',15);
 """
 XML = (
@@ -69,7 +76,12 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(c["profiles"], {})
         self.assertEqual(
             sorted(json.load(open(self.path))),
-            ["nina_profiles_dir", "profiles", "scheduler_db"],
+            [
+                "accepted_schema_versions",
+                "nina_profiles_dir",
+                "profiles",
+                "scheduler_db",
+            ],
         )  # nothing else is configurable
 
     def test_round_trip_and_partial_file(self):
@@ -169,6 +181,45 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 appconfig.write_json(self.path, {"a": 1})
         self.assertEqual(os.listdir(os.path.dirname(self.path)), [])
+
+    def test_accepting_a_version_saves_only_that_setting(self):
+        c = self.cfg()  # scheduler_db is a run-only override of the default
+        c.accept_version(99)
+        saved = json.load(open(self.path))
+        self.assertEqual(saved["accepted_schema_versions"], [99])
+        self.assertNotEqual(saved["scheduler_db"], self.db)
+        self.assertEqual(c["accepted_schema_versions"], [99])
+
+    def set_version(self, v):
+        con = sqlite3.connect(self.db)
+        con.execute(f"pragma user_version={v}")
+        con.commit()
+        con.close()
+
+    def test_a_new_version_is_used_only_after_the_user_says_yes(self):
+        self.set_version(99)
+        c = self.cfg()
+        with mock.patch.object(controller, "_ask_yes_no", return_value=True) as ask:
+            s = controller.open_store(c)
+            s.conn.close()
+            ask.assert_called_once()
+            s = controller.open_store(c)  # remembered: no second question
+            s.conn.close()
+            ask.assert_called_once()
+        self.assertEqual(json.load(open(self.path))["accepted_schema_versions"], [99])
+
+    def test_a_new_version_is_refused_when_the_user_says_no(self):
+        self.set_version(99)
+        c = self.cfg()
+        with mock.patch.object(controller, "_ask_yes_no", return_value=False):
+            with self.assertRaisesRegex(RuntimeError, "not accepted"):
+                controller.open_store(c)
+        self.assertEqual(c["accepted_schema_versions"], [])
+
+    def test_a_known_version_is_not_asked_about(self):
+        with mock.patch.object(controller, "_ask_yes_no") as ask:
+            controller.open_store(self.cfg()).conn.close()
+        ask.assert_not_called()
 
 
 if __name__ == "__main__":

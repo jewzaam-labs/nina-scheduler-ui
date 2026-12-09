@@ -17,7 +17,7 @@ class MainTests(unittest.TestCase):
     def run_main(self, *argv):
         with (
             mock.patch("nina_scheduler_ui.controller.AppController") as App,
-            mock.patch.object(app.st, "Store") as Store,
+            mock.patch("nina_scheduler_ui.store.Store") as Store,
             mock.patch("nina_scheduler_ui.controller.report_error") as err,
             mock.patch.object(app.log, "setup_logging") as self.setup,
         ):
@@ -25,22 +25,20 @@ class MainTests(unittest.TestCase):
         return rc, App, Store, err
 
     def test_overrides_reach_the_store_and_the_window(self):
-        rc, App, Store, err = self.run_main(
-            "--db", "X.sqlite", "--nina-profiles", "P", "--force"
-        )
+        rc, App, Store, err = self.run_main("--db", "X.sqlite", "--nina-profiles", "P")
         self.assertEqual(rc, app.EXIT_SUCCESS)
         Store.assert_called_once()
         self.assertEqual(
-            (Store.call_args.args[0], Store.call_args.kwargs["force"]),
-            ("X.sqlite", True),
+            Store.call_args.args[0],
+            "X.sqlite",
         )
         cfg = Store.call_args.kwargs["settings"]
         self.assertEqual(
             (cfg["scheduler_db"], cfg["nina_profiles_dir"]), ("X.sqlite", "P")
         )
         self.assertEqual(
-            (App.call_args.kwargs["state_path"], App.call_args.kwargs["force"]),
-            (self.state, True),
+            App.call_args.kwargs["state_path"],
+            self.state,
         )
         App.return_value.run.assert_called_once()
         self.assertNotIn(
@@ -51,15 +49,14 @@ class MainTests(unittest.TestCase):
         appconfig.write_json(self.cfg_path, {"scheduler_db": "from-config.sqlite"})
         rc, App, Store, err = self.run_main()
         self.assertEqual(
-            (rc, Store.call_args.args[0], Store.call_args.kwargs["force"]),
-            (app.EXIT_SUCCESS, "from-config.sqlite", False),
+            (rc, Store.call_args.args[0]),
+            (app.EXIT_SUCCESS, "from-config.sqlite"),
         )
 
     def test_unusable_database_exits_with_an_error(self):
         with (
-            mock.patch.object(
-                app.st,
-                "Store",
+            mock.patch(
+                "nina_scheduler_ui.store.Store",
                 side_effect=FileNotFoundError("scheduler DB not found: Y"),
             ),
             mock.patch.object(app.log, "setup_logging"),
@@ -110,12 +107,12 @@ class MainTests(unittest.TestCase):
 
     def test_flags_combine(self):
         rc, App, Store, err = self.run_main(
-            "--dryrun", "--force", "--debug", "--scale", "2", "--log-file", "x.log"
+            "--dryrun", "--debug", "--scale", "2", "--log-file", "x.log"
         )
         self.assertEqual(rc, app.EXIT_SUCCESS)
         self.assertEqual(
-            (Store.call_args.kwargs["force"], Store.call_args.kwargs["dryrun"]),
-            (True, True),
+            Store.call_args.kwargs["dryrun"],
+            True,
         )
         self.assertEqual(App.call_args.kwargs["dpi_scale"], 2.0)
         self.assertTrue(self.setup.call_args.kwargs["debug"])

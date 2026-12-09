@@ -45,14 +45,13 @@ Start it with `python -m nina_scheduler_ui` (it also runs straight from a checko
 
 Options:
 
-    python -m nina_scheduler_ui [--config PATH] [--db PATH] [--nina-profiles PATH] [--force] [--state PATH]
+    python -m nina_scheduler_ui [--config PATH] [--db PATH] [--nina-profiles PATH] [--state PATH]
                                 [--debug] [--dryrun] [--quiet] [--log-file PATH] [--scale FACTOR] [--version]
 
 | option | meaning |
 |---|---|
 | `--config PATH` | app config file, created with defaults on first run |
 | `--db PATH`, `--nina-profiles PATH` | scheduler database / NINA profiles folder for this run only |
-| `--force` | open a scheduler database whose schema version is not verified |
 | `--state PATH` | state file with sort order, window size and last profile |
 | `--debug` | debug logging |
 | `--dryrun` | write nothing: Save, Sync, guid fill, config and state are skipped and logged as `[DRYRUN] Would ...` |

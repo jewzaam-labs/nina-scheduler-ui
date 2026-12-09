@@ -24,6 +24,7 @@ DEFAULTS = {
     "nina_profiles_dir": os.path.join(
         LOCAL, "NINA", "Profiles"
     ),  # *.profile files (names, saved-target folders)
+    "accepted_schema_versions": [],  # scheduler DB versions the user chose to use
     "profiles": {},  # profile id -> {"enabled": false}; a profile not listed is enabled
 }
 
@@ -89,6 +90,7 @@ class AppConfig:
                     ("scheduler_db", str),
                     ("nina_profiles_dir", str),
                     ("profiles", dict),
+                    ("accepted_schema_versions", list),
                 )
                 if not isinstance(data.get(k, DEFAULTS[k]), t)
             ),
@@ -102,6 +104,15 @@ class AppConfig:
 
     def save(self):
         write_json(self.path, self.data, dryrun=self.dryrun)
+
+    def accept_version(self, version):
+        """Remember that this installation uses scheduler DB schema `version`. Only
+        this setting is written, so a --db override of this run is not saved."""
+        stored = AppConfig.load(self.path, dryrun=self.dryrun)
+        versions = sorted({*stored["accepted_schema_versions"], version})
+        stored["accepted_schema_versions"] = versions
+        stored.save()
+        self["accepted_schema_versions"] = versions
 
     def __getitem__(self, key):
         return self.data[key]

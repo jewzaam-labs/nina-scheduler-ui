@@ -13,7 +13,29 @@ from nina_scheduler_ui import log
 from nina_scheduler_ui.nina_targets import nina_profiles, norm, split_panel
 
 logger = logging.getLogger(__name__)
-KNOWN_USER_VERSIONS = {23}  # verified schema; anything else needs force=True
+KNOWN_USER_VERSIONS = {23}  # schema versions verified by the developers
+# The tables and columns the app reads or writes; a database without all of them
+# cannot be used whatever its version says.
+REQUIRED_COLUMNS = {
+    "project": "id profileid name state priority createdate activedate inactivedate "
+    "ismosaic guid",
+    "target": "id name active ra dec epochcode rotation roi projectid guid",
+    "exposureplan": "id profileid exposure desired acquired accepted targetid "
+    "exposuretemplateid enabled guid",
+    "exposuretemplate": "id profileid name defaultexposure",
+    "ruleweight": "name weight projectid",
+}
+
+
+class NewSchemaVersion(RuntimeError):
+    """A schema version the developers have not verified, with every table and
+    column the app needs: usable if the user accepts it."""
+
+    def __init__(self, version):
+        super().__init__(f"scheduler DB user_version {version} is not verified")
+        self.version = version
+
+
 # Rule weights every project gets (the values the existing projects carry;
 # the plugin stores them x100)
 WEIGHTS = (
@@ -55,7 +77,7 @@ def _moved(have, found):
 
 
 class Store:
-    def __init__(self, db_path, *, force=False, settings=None, dryrun=False):
+    def __init__(self, db_path, *, settings=None, dryrun=False):
         self.dryrun = (
             dryrun  # True: every write is logged as "[DRYRUN] Would ..." and skipped
         )
@@ -69,12 +91,17 @@ class Store:
         except sqlite3.DatabaseError as e:  # not an SQLite file
             self.conn.close()
             raise RuntimeError(f"cannot read scheduler DB {self.db_path}: {e}") from e
-        if v not in KNOWN_USER_VERSIONS and not force:
+        accepted = set(settings["accepted_schema_versions"]) if settings else set()
+        missing = self.missing_structure()
+        if missing:
             self.conn.close()
             raise RuntimeError(
-                f"scheduler DB user_version {v} not verified "
-                f"(expected {sorted(KNOWN_USER_VERSIONS)})"
+                f"scheduler DB (user_version {v}) lacks what this app needs: "
+                + ", ".join(missing)
             )
+        if v not in KNOWN_USER_VERSIONS | accepted:
+            self.conn.close()
+            raise NewSchemaVersion(v)
         # AppConfig, or None (only the profile enable switch and NINA names need it)
         self.settings = settings
         self.nina = nina_profiles(settings["nina_profiles_dir"]) if settings else {}
@@ -86,6 +113,16 @@ class Store:
 
     def close(self):
         self.conn.close()
+
+    def missing_structure(self):
+        """'table.column' for everything in REQUIRED_COLUMNS the database lacks."""
+        out = []
+        for table, cols in REQUIRED_COLUMNS.items():
+            have = {
+                r[1].lower() for r in self.conn.execute(f"pragma table_info({table})")
+            }
+            out += [f"{table}.{c}" for c in cols.split() if c not in have]
+        return out
 
     def profiles(self):
         """[(profile_id, label)] for enabled profiles that have projects, sorted by
