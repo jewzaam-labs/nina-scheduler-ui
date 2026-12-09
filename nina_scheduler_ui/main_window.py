@@ -66,7 +66,7 @@ class MainWindow:
         bar.pack(fill="x", padx=6, pady=6)
         c = self._controller
         self.profile = ttk.Combobox(
-            bar, state="readonly", width=40, values=[n for _, n in self._model.labels]
+            bar, state="readonly", width=32, values=[n for _, n in self._model.labels]
         )
         self.profile.pack(side="left")
         self.profile.bind(
@@ -102,7 +102,7 @@ class MainWindow:
             )
         self.search = tk.StringVar()
         self.search.trace_add("write", lambda *a: self.on_filter())
-        ttk.Entry(bar, textvariable=self.search, width=24).pack(side="left")
+        ttk.Entry(bar, textvariable=self.search, width=18).pack(side="left")
         ttk.Label(bar, text="filter").pack(side="left", padx=4)
 
     def _build_body(self):
