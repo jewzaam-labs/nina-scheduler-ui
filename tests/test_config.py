@@ -76,6 +76,15 @@ class ConfigTests(unittest.TestCase):
         open(self.path, "w").write(json.dumps({"scheduler_db": "x", "junk": 1}))
         self.assertNotIn("junk", appconfig.AppConfig.load(self.path).data)
 
+    def test_dryrun_creates_and_writes_nothing(self):
+        with self.assertLogs("nina_scheduler_ui.config", level="WARNING") as cm:
+            c = appconfig.AppConfig.load(self.path, dryrun=True)
+            c.save()
+            appconfig.write_json(self.path, {}, dryrun=True)
+        self.assertFalse(os.path.exists(os.path.dirname(self.path)))
+        self.assertIn("[DRYRUN] Would write", cm.output[0])
+        self.assertEqual(c["profiles"], {})
+
     def test_save_is_atomic(self):
         c = self.cfg(); c.save()
         self.assertEqual(os.listdir(os.path.dirname(self.path)), ["config.json"])      # no temp file left behind

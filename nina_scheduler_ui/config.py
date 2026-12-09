@@ -1,7 +1,12 @@
 """App configuration: where the scheduler database and the NINA profiles are, and which profiles are on.
 Separate from state.json (sort order, window size). Default file: %LocalAppData%\\nina-scheduler-ui\\config.json. Stdlib only."""
 import json
+import logging
 import os
+
+from nina_scheduler_ui import log
+
+logger = logging.getLogger(__name__)
 
 LOCAL = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
 DEFAULT_PATH = os.path.join(LOCAL, "nina-scheduler-ui", "config.json")
@@ -13,8 +18,12 @@ DEFAULTS = {
 }
 
 
-def write_json(path, data):
-    """Write JSON atomically: a crash mid-write leaves the old file, never a truncated one."""
+def write_json(path, data, *, dryrun=False):
+    """Write JSON atomically: a crash mid-write leaves the old file, never a truncated one.
+    With dryrun nothing is written; the line is logged instead."""
+    if dryrun:
+        log.dryrun(logger, f"write {path}")
+        return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -23,19 +32,20 @@ def write_json(path, data):
 
 
 class AppConfig:
-    def __init__(self, data=None, *, path=None):
+    def __init__(self, data=None, *, path=None, dryrun=False):
         self.path = path
+        self.dryrun = dryrun
         self.data = {**DEFAULTS, **(data or {})}
         self.data["profiles"] = dict(self.data["profiles"])
 
     @classmethod
-    def load(cls, path=DEFAULT_PATH):
+    def load(cls, path=DEFAULT_PATH, *, dryrun=False):
         """Load the config; if the file does not exist, create it with defaults. A file that cannot be used raises ValueError naming the problem."""
         try:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
         except FileNotFoundError:
-            cfg = cls({}, path=path)
+            cfg = cls({}, path=path, dryrun=dryrun)
             cfg.save()
             return cfg
         except (OSError, ValueError) as e:
@@ -45,10 +55,10 @@ class AppConfig:
              if not isinstance(data.get(k, DEFAULTS[k]), t)), None)
         if problem:
             raise ValueError(f"{path}: {problem}")
-        return cls({k: v for k, v in data.items() if k in DEFAULTS}, path=path)
+        return cls({k: v for k, v in data.items() if k in DEFAULTS}, path=path, dryrun=dryrun)
 
     def save(self):
-        write_json(self.path, self.data)
+        write_json(self.path, self.data, dryrun=self.dryrun)
 
     def __getitem__(self, key): return self.data[key]
     def __setitem__(self, key, value): self.data[key] = value

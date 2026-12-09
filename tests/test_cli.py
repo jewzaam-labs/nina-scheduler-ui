@@ -14,7 +14,7 @@ class MainTests(unittest.TestCase):
         self.state = os.path.join(self.d, "state.json")
 
     def run_main(self, *argv):
-        with mock.patch.object(app.app, "App") as App, mock.patch.object(app.st, "Store") as Store, mock.patch.object(app, "report_error") as err:
+        with mock.patch.object(app.app, "App") as App, mock.patch.object(app.st, "Store") as Store, mock.patch.object(app, "report_error") as err, mock.patch.object(app.log, "setup_logging") as self.setup:
             rc = app.main(["--config", self.cfg_path, "--state", self.state, *argv])
         return rc, App, Store, err
 
@@ -47,6 +47,29 @@ class MainTests(unittest.TestCase):
         self.assertEqual(rc, app.EXIT_ERROR)
         self.assertIn("config.json", err.call_args.args[1])
         Store.assert_not_called()
+
+    def test_logging_flags_are_passed_on(self):
+        self.run_main("--debug", "-q", "--log-file", "~/x.log")
+        kw = self.setup.call_args.kwargs
+        self.assertEqual((kw["debug"], kw["quiet"]), (True, True))
+        self.assertTrue(os.path.isabs(kw["log_file"]))
+
+    def test_dryrun_reaches_every_writer(self):
+        rc, App, Store, err = self.run_main("--dryrun")
+        self.assertTrue(Store.call_args.kwargs["dryrun"])
+        self.assertTrue(App.call_args.kwargs["dryrun"])
+        self.assertFalse(os.path.exists(self.cfg_path))        # first-run config is not created
+
+    def test_scale_is_a_float(self):
+        self.assertEqual(app.parse_args(["--scale", "1.5"]).scale, 1.5)
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+            app.parse_args(["--scale", "big"])
+
+    def test_sys_argv_is_used_without_arguments(self):
+        with mock.patch("sys.argv", ["prog", "--version"]), mock.patch("sys.stdout"), mock.patch.object(app.log, "setup_logging"):
+            with self.assertRaises(SystemExit) as e:
+                app.main()
+        self.assertEqual(e.exception.code, 0)
 
     def test_version_flag(self):
         with self.assertRaises(SystemExit) as e, mock.patch("sys.stdout"):

@@ -27,10 +27,11 @@ def check_clicked(tv, ev):
 
 
 class App(tk.Tk):
-    def __init__(self, store, cfg, *, state_path=DEFAULT_STATE, force=False):
+    def __init__(self, store, cfg, *, state_path=DEFAULT_STATE, force=False, dryrun=False):
         super().__init__()
         self.title("Scheduler targets")
         self.store, self.cfg, self.state_path, self.force = store, cfg, state_path, force
+        self.dryrun = dryrun
         try:
             with open(state_path, encoding="utf-8") as f: saved = json.load(f)
         except (OSError, ValueError): saved = {}
@@ -291,7 +292,7 @@ class App(tk.Tk):
         try:
             appconfig.write_json(self.state_path, {"sort_key": self.sort_key, "sort_rev": self.sort_rev, "geometry": self.geometry(),
                                                    "profile": self.profile_id or self.saved_profile, "plans_only": self.plans_only.get(),
-                                                   "show_inactive": self.show_inactive.get()})
+                                                   "show_inactive": self.show_inactive.get()}, dryrun=self.dryrun)
         except OSError: pass  # state is a convenience; never block closing
         self.destroy()
 
@@ -416,7 +417,7 @@ class App(tk.Tk):
 
     def reopen(self):
         """Open the scheduler DB named in the config (a new Store), then rebuild the profile list. Raises before changing anything if it fails."""
-        new = st.Store(self.cfg["scheduler_db"], force=self.force, settings=self.cfg)
+        new = st.Store(self.cfg["scheduler_db"], force=self.force, settings=self.cfg, dryrun=self.dryrun)
         self.store.conn.close(); self.store = new
         prev = self.profile_id
         self.pending, self.rows, self.form_key, self.profile_id = {}, [], None, None
@@ -439,4 +440,4 @@ class App(tk.Tk):
             messagebox.showerror("Save failed, nothing written", str(e)); return
         self.pending = {}; self.form_key = None
         self.refresh(reload=True)
-        self.set_status(f"saved {len(log)} changes")
+        self.set_status(f"dry run, nothing written ({len(log)} changes)" if self.dryrun else f"saved {len(log)} changes")

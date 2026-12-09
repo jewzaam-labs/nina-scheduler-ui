@@ -1,12 +1,15 @@
 """Data layer for the scheduler UI: read target rows, apply edits. No UI code, stdlib only."""
 import collections
+import logging
 import sqlite3
 import time
 import uuid
 from pathlib import Path
 
+from nina_scheduler_ui import log
 from nina_scheduler_ui.nina_targets import nina_profiles, norm, split_panel
 
+logger = logging.getLogger(__name__)
 KNOWN_USER_VERSIONS = {23}  # verified schema; anything else needs force=True
 # Rule weights every project gets (the values your existing projects carry; the plugin stores them x100)
 WEIGHTS = (("Meridian Window Priority", 75), ("Mosaic Completion", 0), ("Percent Complete", 20), ("Project Priority", 100),
@@ -20,7 +23,8 @@ NEW_TARGET = {"active": 1, "epochcode": 2, "roi": 100}
 
 
 class Store:
-    def __init__(self, db_path, *, force=False, settings=None):
+    def __init__(self, db_path, *, force=False, settings=None, dryrun=False):
+        self.dryrun = dryrun   # True: every write is logged as "[DRYRUN] Would ..." and skipped
         self.db_path = Path(db_path)
         if not self.db_path.is_file():  # sqlite would silently create an empty DB
             raise FileNotFoundError(f"scheduler DB not found: {self.db_path}")
@@ -111,7 +115,11 @@ class Store:
     def apply(self, profile_id, changes):
         """changes: {target_name: {"hidden": bool?, "counts": {template: int}}}. One transaction.
         Returns list of human-readable lines describing what was written."""
-        return self._transaction(lambda: self._apply(profile_id, changes)) if changes else []
+        if not changes:
+            return []
+        if self.dryrun:
+            return [log.dryrun(logger, f"write {n}: {ch}") for n, ch in changes.items()]
+        return self._transaction(lambda: self._apply(profile_id, changes))
 
     def _apply(self, profile_id, changes):
         log, c = [], self.conn
@@ -163,6 +171,9 @@ class Store:
 
     def apply_sync(self, profile_id, *, create=(), update=(), deactivate=()):
         """Create targets (one project per target name, created active; mosaic panels share one), update coordinates, deactivate named targets."""
+        if self.dryrun:
+            what = f"sync {len(create)} new, {len(update)} moved, {len(deactivate)} inactive"
+            return [log.dryrun(logger, what)]
         return self._transaction(lambda: self._apply_sync(profile_id, create, update, deactivate))
 
     def _apply_sync(self, profile_id, create, update, deactivate):
@@ -216,6 +227,9 @@ class Store:
     def backfill_guids(self):
         """Give every row with an empty guid a new one (what the plugin's own migration did once, at schema 22)."""
         todo = self.missing_guids()
+        if todo and self.dryrun:
+            log.dryrun(logger, f"fill {sum(todo.values())} missing guids")
+            return 0
         return self._transaction(lambda: sum(self._fill(t) for t in todo)) if todo else 0
 
     def _fill(self, table):

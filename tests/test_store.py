@@ -121,6 +121,28 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(n, sum(before.values())); self.assertEqual(self.s.missing_guids(), {})
         self.assertEqual(self.q("select guid from project where Id=1"), [("p1",)])                  # existing guids kept
 
+class DryrunTests(unittest.TestCase):
+    def setUp(self):
+        base = SyncTests("test_guid_backfill")
+        base.setUp()
+        self.path = base.path
+        self.s = Store(self.path, dryrun=True)
+        self.q = base.q.__func__.__get__(self)
+
+    def test_nothing_is_written(self):
+        tables = ("target", "project", "exposureplan", "ruleweight")
+        before = [self.q(f"select * from {t}") for t in tables]
+        with self.assertLogs("nina_scheduler_ui.store", level="WARNING") as cm:
+            lines = self.s.apply("P", {"M1": {"hidden": True}})
+            sync = self.s.apply_sync("P", create=[{"name": "N"}])
+            self.assertEqual(self.s.backfill_guids(), 0)
+        self.assertEqual(lines, ["[DRYRUN] Would write M1: {'hidden': True}"])
+        self.assertEqual(sync, ["[DRYRUN] Would sync 1 new, 0 moved, 0 inactive"])
+        self.assertTrue(any("missing guids" in o for o in cm.output))
+        self.assertEqual([self.q(f"select * from {t}") for t in tables], before)
+        self.assertEqual(self.q("select name from sqlite_master where name='db_changes'"), [])
+
+
 class NinaTests(unittest.TestCase):
     def test_discover_and_parse(self):
         import json, tempfile
