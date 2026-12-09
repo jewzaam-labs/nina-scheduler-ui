@@ -37,9 +37,16 @@ def write_json(path, data, *, dryrun=False):
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)  # do not leave a half-written temp file behind
+        except OSError:
+            pass
+        raise
 
 
 def load_state(path):

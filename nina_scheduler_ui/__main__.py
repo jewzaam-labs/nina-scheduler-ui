@@ -31,7 +31,7 @@ def parse_args(argv=None):
     ap.add_argument(
         "--force",
         action="store_true",
-        help="open a scheduler database whose schema version is not verified",
+        help="open a database with an unverified schema version",
     )
     ap.add_argument(
         "--state",

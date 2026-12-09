@@ -69,9 +69,6 @@ class AppController:
         finally:
             self.root.destroy()
 
-    def update(self):
-        self.root.update()
-
     # ---- main window actions ---------------------------------------------
     def close(self):
         if self.model.has_pending and not messagebox.askyesno(
@@ -253,7 +250,12 @@ class AppController:
             cfg["profiles"] = old_profiles
             messagebox.showerror("Settings", f"Not applied: {e}", parent=parent)
             return False
-        cfg.save()
+        try:
+            cfg.save()
+        except OSError as e:  # the settings stay applied in memory
+            messagebox.showerror(
+                "Settings", f"Applied, but not saved to {cfg.path}: {e}", parent=parent
+            )
         return True
 
     def reopen(self):

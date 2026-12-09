@@ -1,8 +1,11 @@
 """Shared look and small helpers for the windows."""
 
+import sys
+
 GREEN, GREY = "#1a7f37", "#8a8a8a"
 ODD_BG, EDITED_BG = "#f3f6fa", "#fff2b3"  # alternate row / row with unsaved changes
-FONT_BOLD = ("Segoe UI", 9, "bold")
+FONT_FAMILY = "Segoe UI" if sys.platform == "win32" else "Helvetica"
+FONT_BOLD = (FONT_FAMILY, 9, "bold")
 CHECKED, UNCHECKED = "☑", "☐"
 
 
