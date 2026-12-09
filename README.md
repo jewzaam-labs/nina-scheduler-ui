@@ -1,14 +1,27 @@
 # nina-scheduler-ui
 
+[![test](https://github.com/thelenorith/nina-scheduler-ui/actions/workflows/test.yml/badge.svg)](https://github.com/thelenorith/nina-scheduler-ui/actions/workflows/test.yml)
+![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-blue)
+[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+
 Desktop app to manage NINA Target Scheduler targets by **exposure count** and **active** state.
 
+## Documentation
+- [STATUS.md](STATUS.md): current state. [CLAUDE.md](CLAUDE.md): notes for agents working in the repo.
+- [docs/README.md](docs/README.md): screenshots, for example [selecting a target](docs/1-selected-list-focus.jpg), [Settings](docs/13-settings.jpg) and [Sync from NINA](docs/11-merged-db-sync.jpg).
+
+## Overview
+You set how many images you want per filter for each target and switch targets active or inactive; the app writes that to the scheduler plugin's SQLite database. **File > Sync from NINA...** brings new targets and changed coordinates over from the profile's saved targets. The UI expects one project per target (the layout your database has after the one-time merge of the LRGB and SHO projects).
+
 ## Installation
+### From Git
 No runtime dependencies: Python 3.13 or newer with tkinter (the standard Windows installer includes it; on Debian/Ubuntu `sudo apt install python3-tk`). Clone the repo, then:
 
     python -m venv .venv
     .venv\Scripts\python -m pip install .
 
-then start it with `python -m nina_scheduler_ui` (it also runs straight from the checkout without installing):
+### Usage
+Start it with `python -m nina_scheduler_ui` (it also runs straight from the checkout without installing), for example `python -m nina_scheduler_ui --dryrun --log-file run.log` to look around without writing anything:
 
     python -m nina_scheduler_ui [--config PATH] [--db PATH] [--nina-profiles PATH] [--force] [--state PATH]
                                 [--debug] [--dryrun] [--quiet] [--log-file PATH] [--scale FACTOR] [--version]
@@ -25,7 +38,6 @@ then start it with `python -m nina_scheduler_ui` (it also runs straight from the
 | `--log-file PATH` | log to this file (appended, rotated at 2 MB, one backup) instead of stderr; uncaught exceptions go there too |
 | `--scale FACTOR` | display scale, `1.5` = 150 %; default is detected, or set `NINA_SCHEDULER_UI_SCALE` |
 
-Status: [STATUS.md](STATUS.md). Screenshots: [selecting a target](docs/1-selected-list-focus.jpg), [Settings](docs/13-settings.jpg), [Sync from NINA](docs/11-merged-db-sync.jpg).
 
 Locations and profile settings are in the config file (see Config below). The UI expects one project per target (the layout your database has after the one-time merge of the LRGB and SHO projects).
 
