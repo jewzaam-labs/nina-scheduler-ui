@@ -98,7 +98,7 @@ Applying switches to the new database at once. If the config file cannot be writ
 
 | File | Holds |
 |---|---|
-| `%LocalAppData%\nina-scheduler-ui\config.json` | Database path, profiles folder, per-profile enable. Created with defaults on first start. |
+| `%LocalAppData%\nina-scheduler-ui\config.json` | Database path, profiles folder, per-profile enable, accepted schema versions. Created with defaults on first start. |
 | `%LocalAppData%\nina-scheduler-ui\state.json` | Sort order, window size, last profile. Not configuration; safe to delete. |
 
 `--config` and `--state` use other paths; `--db` and `--nina-profiles` override the locations for one run. All options are in the [README](../README.md#usage).
