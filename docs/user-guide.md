@@ -71,10 +71,10 @@ The profile is found by the `Id` inside its `.profile` file and that file's `Seq
 |---|---|
 | Name, Filter | Required. Names must be unique in a profile. Filter offers the names in the profile's filter wheel in NINA, when its profile file is found; other text can be typed as well, so check the spelling against the wheel. |
 | Default exposure (s) | 0 to 32767. |
-| Gain, Offset, Readout mode | A whole number, 0 or more. Blank uses the camera's setting; an empty cell shows a grey `(Camera)`, as the plugin does. |
+| Gain, Offset, Readout mode | A whole number, 0 or more. Blank uses the camera's setting; an empty cell shows a grey `(camera)`. |
 | Binning | 1x1 to 4x4. |
 | Acceptable twilight, Twilight offset (min) | Nighttime, Astronomical, Nautical or Civil; -999 to 999. |
-| Dither after every | A whole number, 0 or more. Blank uses the project's setting; an empty cell shows a grey `(Project)`. |
+| Dither after every | A whole number, 0 or more. Blank uses the project's setting; an empty cell shows a grey `(project)`. |
 | Maximum humidity (%) | 0 to 100; 0 ignores humidity. |
 | Enable classic avoidance, Classic separation (°), Classic width (days) | 0 to 180; 1 to 14. |
 | Relaxation scale, Minimum altitude (°), Maximum altitude (°), Moon must be down | Off or 1 to 8; -90 to 0; 0 to 30. |

@@ -542,7 +542,7 @@ class TemplatesWindowTests(GuiCase):
         if tk.TkVersion >= 9:  # the hint needs Tk 9
             self.assertEqual(
                 (gain.cget("placeholder"), dither.cget("placeholder")),
-                ("(Camera)", "(Project)"),
+                ("(camera)", "(project)"),
             )
         self.assertEqual(self.cell(w, "L", "gain")[1].get(), "")  # no value
         heights = [
