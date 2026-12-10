@@ -80,6 +80,9 @@ class FieldTests(DbCase):
             ("defaultexposure", "32768"),
             ("gain", "-2"),
             ("gain", "1.5"),
+            ("gain", "٣"),  # a digit, but not 0-9
+            ("gain", "²"),
+            ("ditherevery", "2147483648"),  # past the plugin's 32-bit integer
             ("minutesoffset", "1000"),
             ("maximumhumidity", "101"),
             ("maximumhumidity", "nan"),
@@ -279,6 +282,9 @@ class StoreTests(DbCase):
             create table overrideexposureorderitem (Id integer primary key,
               targetid integer, "order" integer, action integer, referenceIdx integer);
             insert into overrideexposureorderitem values (1,1,1,0,0), (2,3,1,0,0);
+            create table filtercadenceitem (Id integer primary key, targetid integer,
+              "order" integer, next integer, action integer, referenceIdx integer);
+            insert into filtercadenceitem values (1,1,1,1,0,0), (2,3,1,1,0,0);
             insert into exposureplan (Id, profileId, exposure, desired, acquired,
               accepted, targetid, exposureTemplateId) values (5,'P',-1,30,0,0,1,2);
             """)
@@ -287,8 +293,10 @@ class StoreTests(DbCase):
         self.assertEqual(
             sorted(changed),
             [
+                # target 1 keeps its other plan (plan 1, template L, with frames)
                 ("exposureplan", 5),  # the plan that used the template, no frames
                 ("exposuretemplate", 2),
+                ("filtercadenceitem", 1),  # target 1 only, not target 3
                 ("overrideexposureorderitem", 1),  # target 1 only, not target 3
             ],
         )

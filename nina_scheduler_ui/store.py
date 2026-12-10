@@ -27,6 +27,10 @@ REQUIRED_COLUMNS = {
 }
 
 
+# Optional: only read when a plan is deleted, and absent before schema version 17.
+PLAN_ORDER_TABLES = ("overrideexposureorderitem", "filtercadenceitem")
+
+
 class NewSchemaVersion(RuntimeError):
     """A schema version the developers have not verified, with every table and
     column the app needs: usable if the user accepts it."""
@@ -409,10 +413,13 @@ class Store:
             raise ValueError(
                 f"{owner[0]}: exposure plans that use it have frames; not deleted"
             )
-        # The plugin's override order and filter cadence rows point at a target's
-        # plans by position, so they go when a plan goes (the plugin does the same).
+        # These rows point at a target's plans by position, so all of the target's
+        # go when one of its plans goes. The plugin does exactly that when it deletes
+        # a plan: SchedulerDatabaseContext.DeleteExposurePlan (plugin 5.9.6.1) calls
+        # ClearExistingOverrideExposureOrders and ClearExistingFilterCadences for
+        # the target first.
         tables = {r[0] for r in c.execute("select name from sqlite_master")}
-        for table in {"overrideexposureorderitem", "filtercadenceitem"} & tables:
+        for table in set(PLAN_ORDER_TABLES) & tables:
             c.executemany(
                 f"delete from {table} where targetid=?",
                 {(p["targetid"],) for p in plans},
