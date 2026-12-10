@@ -11,6 +11,7 @@ from typing import NamedTuple
 TWILIGHT = ("Nighttime", "Astronomical", "Nautical", "Civil")  # stored as 0..3
 BINNING = ("1x1", "2x2", "3x3", "4x4")  # stored as 1..4
 RELAX = ("Off", "1", "2", "3", "4", "5", "6", "7", "8")  # stored as 0..8
+MAX_INT = 2**31 - 1  # gain, offset, readout mode and dither are C# ints in the plugin
 
 
 class Field(NamedTuple):
@@ -167,7 +168,8 @@ def _parse_choice(field, text):
 def _parse_blank(field, text):
     if not text:
         return -1
-    if not text.isdigit():
+    # the digits 0-9 only, and no more than the plugin's 32-bit integer holds
+    if not (text.isascii() and text.isdigit() and int(text) <= MAX_INT):
         raise ValueError("blank or a whole number, 0 or more")
     return int(text)
 
