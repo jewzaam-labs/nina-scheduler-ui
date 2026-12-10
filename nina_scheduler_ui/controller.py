@@ -12,6 +12,7 @@ from nina_scheduler_ui.main_window import MainWindow
 from nina_scheduler_ui.model import TargetModel
 from nina_scheduler_ui.settings_window import SettingsWindow
 from nina_scheduler_ui.sync_window import SyncWindow
+from nina_scheduler_ui.templates_window import TemplatesWindow
 
 logger = logging.getLogger(__name__)
 PATH_KEYS = ("scheduler_db", "nina_profiles_dir")
@@ -51,6 +52,7 @@ class AppController:
             self.main.top.withdraw()  # tests never show a window
         self.sync_window = None
         self.settings_window = None
+        self.templates_window = None
         label = self.model.label_of(self.saved_profile)
         if label:
             self.main.profile.set(label)
@@ -211,6 +213,51 @@ class AppController:
         except Exception as e:
             messagebox.showerror("Failed, nothing written", str(e), parent=parent)
             return None
+
+    # ---- exposure templates ----------------------------------------------
+    def open_templates(self):
+        if self.model.has_pending:
+            messagebox.showinfo("Templates", "Save or discard your changes first.")
+            return
+        profiles = self.template_profiles()
+        if not profiles:
+            messagebox.showinfo("Templates", "No profile is known yet.")
+            return
+        self.templates_window = TemplatesWindow(
+            self.main.top,
+            self,
+            profiles=profiles,
+            profile_id=self.model.profile_id,
+            dpi_scale=self.dpi_scale,
+            _utest=self._utest,
+        )
+
+    def template_profiles(self):
+        return self.model.store.template_profiles()
+
+    def load_templates(self, profile_id):
+        """(templates as stored, NINA's filter wheel names) of a profile."""
+        store = self.model.store
+        return store.templates(profile_id), store.wheel_filters(profile_id)
+
+    def save_templates(self, *, parent, profile_id, updates, new):
+        """Write the template changes; a line for the status bar, or None (and a
+        message) when nothing was written."""
+        try:
+            written = self.model.store.save_templates(profile_id, updates, new)
+        except Exception as e:
+            messagebox.showerror("Save failed, nothing written", str(e), parent=parent)
+            return None
+        self.main.reset_form()  # names and exposure lengths may have changed
+        self.model.reload()
+        if self.model.profile_id is not None:
+            self.main.refresh()
+        if self.dryrun:
+            return f"dry run, nothing written ({len(written)} changes)"
+        return f"saved: {len(updates)} templates changed, {len(new)} added"
+
+    def confirm(self, title, text, *, parent):
+        return messagebox.askyesno(title, text, parent=parent)
 
     # ---- settings --------------------------------------------------------
     def open_settings(self):

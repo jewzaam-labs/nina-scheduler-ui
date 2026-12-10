@@ -7,7 +7,7 @@ Desktop app to manage NINA Target Scheduler targets by exposure count and active
 
 ## Documentation
 
-- [User guide](docs/user-guide.md): the routine, every window, Sync from NINA, Settings, keyboard, troubleshooting.
+- [User guide](docs/user-guide.md): the routine, every window, Sync from NINA, exposure templates, Settings, keyboard, troubleshooting.
 - [How it works](docs/how-it-works.md): what is read and written in the database, safety, code layout.
 - [STATUS.md](STATUS.md): current state of the project.
 
@@ -18,6 +18,7 @@ You set how many images you want per filter for each target and switch targets a
 - Edit desired image counts per filter and see progress and remaining hours.
 - Disable a target in the scheduler without deleting anything.
 - Bring new targets and changed coordinates over from NINA's saved targets (File > Sync from NINA).
+- Edit all exposure templates of a profile side by side, add templates and copy settings from another profile (File > Templates).
 - Nothing is written until Save, and a dry-run mode writes nothing at all.
 
 It expects one project per target, with dither set on the exposure templates.

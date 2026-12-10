@@ -12,8 +12,13 @@ from unittest import mock
 from nina_scheduler_ui import config
 from nina_scheduler_ui import store as st
 from nina_scheduler_ui.controller import AppController
+from nina_scheduler_ui.templates_window import ERROR_BG
+from nina_scheduler_ui.widgets import EDITED_BG
+from tests.dbdiff import diff, snapshot
+from tests.schema import EXPOSURETEMPLATE
 
-DB = """
+DB = (
+    """
 create table project (Id integer primary key, profileId text, name text, state
   integer, priority integer,
   createdate integer, activedate integer, inactivedate integer, ditherevery integer,
@@ -21,8 +26,9 @@ create table project (Id integer primary key, profileId text, name text, state
 create table target (Id integer primary key, name text, active integer, projectid
   integer, ra real, dec real,
   epochcode integer, rotation real, roi real, guid text);
-create table exposuretemplate (Id integer primary key, profileId text, name text,
-  filtername text, defaultexposure real, guid text);
+"""
+    + EXPOSURETEMPLATE
+    + """
 create table exposureplan (Id integer primary key, profileId text, exposure real,
   desired integer, acquired integer,
   accepted integer, targetid integer, exposureTemplateId integer, enabled integer
@@ -34,12 +40,13 @@ insert into project (Id,profileId,name,state,priority,guid) values
   (1,'P','M1',1,0,'p1'),(2,'P','M2',1,0,'p2');
 insert into target (Id,name,active,projectid,ra,dec,rotation,guid) values
   (1,'M1',1,1,1,2,0,'t1'),(2,'M2',1,2,3,4,0,'t2');
-insert into exposuretemplate (Id,profileId,name,defaultexposure,guid) values
-  (1,'P','L',60,'e1'),(2,'P','R',120,'e2');
+insert into exposuretemplate (Id,profileId,name,filtername,defaultexposure,guid)
+  values (1,'P','L','L',60,'e1'),(2,'P','R','R',120,'e2');
 insert into exposureplan
   (Id,profileId,exposure,desired,accepted,targetid,exposureTemplateId,guid)
   values (1,'P',-1,100,40,1,1,'x1');
 """
+)
 PROFILE = (
     '<Profile xmlns="http://schemas.datacontract.org/2004/07/NINA.Profile">'
     "<Id>P</Id>"
@@ -259,8 +266,10 @@ class MainWindowTests(GuiCase):
             [menubar.entrycget(i, "label") for i in range(2)], ["File", "View"]
         )
         file_menu = menubar.nametowidget(menubar.entrycget(0, "menu"))
-        labels = [file_menu.entrycget(i, "label") for i in range(3)]
-        self.assertEqual(labels, ["Reload", "Sync from NINA…", "Settings…"])
+        labels = [file_menu.entrycget(i, "label") for i in range(4)]
+        self.assertEqual(
+            labels, ["Reload", "Sync from NINA…", "Templates…", "Settings…"]
+        )
         self.assertEqual(file_menu.entrycget(0, "accelerator"), "F5")
         view_menu = menubar.nametowidget(menubar.entrycget(1, "menu"))
         self.assertEqual(view_menu.entrycget(0, "label"), "With plans only")
@@ -386,6 +395,138 @@ class SettingsWindowTests(GuiCase):
         self.c.model.toggle(["M1"])
         self.c.open_settings()
         self.assertIsNone(self.c.settings_window)
+
+
+class TemplatesWindowTests(GuiCase):
+    def open(self):
+        self.c.open_templates()
+        self.c.root.update_idletasks()
+        return self.c.templates_window
+
+    def cell(self, w, name, key):
+        """(frame, variable, widget) of one template's field."""
+        return w.cells[[r["name"] for r in w.edits.rows].index(name), key]
+
+    def changed_by_save(self, w):
+        before = snapshot(self.db)
+        w.save_btn.invoke()
+        changed = diff(before, snapshot(self.db))
+        changed.pop(("db_changes", 1))
+        return changed
+
+    def test_a_typed_value_is_marked_and_save_writes_only_it(self):
+        self.open_profile()
+        w = self.open()
+        frame, var, _ = self.cell(w, "L", "defaultexposure")
+        self.assertTrue(w.save_btn.instate(["disabled"]))
+        var.set("abc")
+        self.assertEqual(frame.cget("bg"), ERROR_BG)
+        self.assertTrue(w.save_btn.instate(["disabled"]))
+        self.assertIn("Default exposure", w.status.cget("text"))
+        var.set("90")
+        self.assertEqual(frame.cget("bg"), EDITED_BG)
+        self.assertEqual(
+            self.changed_by_save(w),
+            {("exposuretemplate", 1): {"defaultexposure": (60.0, 90.0)}},
+        )
+        self.assertEqual(self.c.model.exp["L"], 90.0)  # the main window follows
+        self.assertFalse(w.edits.pending)
+
+    def test_a_new_template_is_added_with_every_column_filled(self):
+        w = self.open()  # no profile picked in the main window: the first one
+        w.new_template()
+        i = len(w.edits.rows) - 1
+        self.assertTrue(w.save_btn.instate(["disabled"]))  # name, filter required
+        w.cells[i, "name"][1].set("L HDR")
+        w.cells[i, "filtername"][1].set("L")
+        w.cells[i, "defaultexposure"][1].set("5")
+        changed = self.changed_by_save(w)
+        self.assertEqual(list(changed), [("exposuretemplate", 3)])
+        row = {c: v[1] for c, v in changed["exposuretemplate", 3].items()}
+        self.assertNotIn(None, row.values())
+        self.assertEqual(
+            (row["name"], row["profileId"], row["defaultexposure"], row["gain"]),
+            ("L HDR", "P", 5.0, -1),
+        )
+
+    def test_copy_from_another_profile_stages_the_ticked_settings(self):
+        con = sqlite3.connect(self.db)
+        con.execute(
+            "insert into exposuretemplate (profileId, name, filtername, gain, "
+            "moonavoidanceenabled, moonavoidancewidth, defaultexposure) values "
+            "('Other','L','L',300,1,9,10), ('Other','H','H',300,1,5,180)"
+        )
+        con.commit()
+        con.close()
+        self.open_profile()
+        w = self.open()
+        w.open_copy()
+        self.assertEqual(w.copy_dialog.source.get(), "Other")
+        self.assertFalse(w.copy_dialog.add_missing.get())  # P has templates
+        w.copy_dialog.add_missing.set(True)
+        w.copy_dialog.copy()  # only Moon avoidance is ticked
+        self.assertEqual(self.cell(w, "L", "moonavoidancewidth")[1].get(), "9")
+        self.assertEqual(self.cell(w, "L", "gain")[1].get(), "")  # camera: not ticked
+        self.assertEqual([r["name"] for r in w.edits.rows], ["L", "R", "H"])
+        self.assertIn("1 templates added", w.status.cget("text"))
+        changed = self.changed_by_save(w)
+        self.assertEqual(
+            changed.pop(("exposuretemplate", 1)),
+            {"moonavoidanceenabled": (None, 1), "moonavoidancewidth": (None, 9)},
+        )
+        ((key, cells),) = changed.items()  # nothing else but the added template
+        self.assertEqual(key, ("exposuretemplate", 5))
+        self.assertEqual(
+            (cells["name"][1], cells["profileId"][1], cells["gain"][1]), ("H", "P", 300)
+        )
+
+    def test_a_new_profile_gets_all_templates_of_another(self):
+        new_profile = PROFILE.format(f="x").replace("<Id>P<", "<Id>N<")
+        with open(os.path.join(self.d, "Profiles", "N.profile"), "w") as f:
+            f.write(new_profile.replace("Rig", "New rig"))
+        c = self.make()  # reads the NINA profiles again
+        c.open_templates()
+        w = c.templates_window
+        w.profile.set("New rig")
+        w.switch_profile()
+        self.assertEqual(w.edits.rows, [])
+        w.open_copy()
+        self.assertTrue(w.copy_dialog.add_missing.get())  # nothing here yet: all
+        w.copy_dialog.copy()
+        changed = self.changed_by_save(w)
+        self.assertEqual(
+            sorted(changed), [("exposuretemplate", 3), ("exposuretemplate", 4)]
+        )
+        rows = [{c: v[1] for c, v in cells.items()} for cells in changed.values()]
+        self.assertEqual({r["profileId"] for r in rows}, {"N"})
+        self.assertEqual(sorted(r["name"] for r in rows), ["L", "R"])
+        self.assertNotIn(None, [v for r in rows for v in r.values()])
+
+    def test_staged_count_edits_block_the_window(self):
+        self.open_profile()
+        self.c.model.toggle(["M1"])
+        self.c.open_templates()
+        self.assertIsNone(self.c.templates_window)
+
+    def test_closing_with_unsaved_edits_asks_first(self):
+        self.open_profile()
+        w = self.open()
+        self.cell(w, "L", "gain")[1].set("100")
+        self.mb.askyesno.return_value = False
+        w.close()
+        self.assertTrue(w.top.winfo_exists())
+        self.mb.askyesno.return_value = True
+        w.close()
+        self.assertFalse(w.top.winfo_exists())
+
+    def test_enter_moves_down_the_template(self):
+        self.open_profile()
+        w = self.open()
+        with mock.patch.object(
+            self.cell(w, "L", "filtername")[2], "focus_set"
+        ) as focus:
+            w._focus_below(0, "name")
+        focus.assert_called_once()
 
 
 if __name__ == "__main__":

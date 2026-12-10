@@ -6,16 +6,19 @@ import unittest
 from nina_scheduler_ui.config import AppConfig
 from nina_scheduler_ui.store import NewSchemaVersion, Store
 from tests.dbdiff import diff, snapshot
+from tests.schema import EXPOSURETEMPLATE
 
-DDL = """
+DDL = (
+    """
 create table project (Id integer primary key, profileId text, name text, state
   integer, priority integer, createdate integer, activedate integer,
   inactivedate integer, isMosaic integer, guid text);
 create table target (Id integer primary key, name text, active integer, projectid
   integer, ra real, dec real, epochcode integer, rotation real, roi real,
   guid text);
-create table exposuretemplate (Id integer primary key, profileId text, name text,
-  defaultexposure real);
+"""
+    + EXPOSURETEMPLATE
+    + """
 create table exposureplan (Id integer primary key, profileId text, exposure real,
   desired integer, acquired integer,
   accepted integer, targetid integer, exposureTemplateId integer, enabled integer
@@ -23,12 +26,14 @@ create table exposureplan (Id integer primary key, profileId text, exposure real
 create table ruleweight (Id integer primary key, name text, weight real, projectid
   integer);
 pragma user_version=23;
-insert into exposuretemplate values (1,'P','L',15),(2,'P','R',60),(3,'P','S',300);
+insert into exposuretemplate (Id,profileId,name,filtername,defaultexposure)
+  values (1,'P','L','L',15),(2,'P','R','R',60),(3,'P','S','S',300);
 insert into project (Id,profileId,name,state,priority) values
   (1,'P','M1',1,0),(3,'P','M2',3,0);
 insert into target (Id,name,active,projectid) values (1,'M1',1,1),(3,'M2',1,3);
 insert into exposureplan values (1,'P',-1,100,0,40,1,1,1,'g1');
 """
+)
 
 
 class T(unittest.TestCase):
@@ -148,7 +153,8 @@ class SyncTests(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.path = os.path.join(d, "s.sqlite")
         c = sqlite3.connect(self.path)
-        c.executescript("""
+        c.executescript(
+            """
             create table project (Id integer primary key, profileId text, name text,
   state integer, priority integer, createdate integer,
               activedate integer, inactivedate integer, ditherevery integer, isMosaic
@@ -156,8 +162,9 @@ class SyncTests(unittest.TestCase):
             create table target (Id integer primary key, name text, active integer,
   projectid integer, ra real, dec real, epochcode integer,
               rotation real, roi real, guid text);
-            create table exposuretemplate (Id integer primary key, profileId text,
-  name text, filtername text, defaultexposure real, guid text);
+"""
+            + EXPOSURETEMPLATE
+            + """
             create table exposureplan (Id integer primary key, profileId text,
   exposure real, desired integer, acquired integer, accepted integer,
               targetid integer, exposureTemplateId integer, enabled integer default 1,
@@ -172,7 +179,8 @@ class SyncTests(unittest.TestCase):
   (Id,name,active,projectid,ra,dec,rotation,epochcode,roi) values
   (1,'M1',1,1,1.0,2.0,0,2,100),(2,'M1',1,2,1.0,2.0,0,2,100),
               (3,'M2',1,3,5,5,0,2,100),(4,'M9',1,4,3.0,3.0,0,2,100),(5,'M9',1,5,3.0,3.0,0,2,100);
-        """)
+        """
+        )
         c.commit()
         c.close()
         self.s = Store(self.path)

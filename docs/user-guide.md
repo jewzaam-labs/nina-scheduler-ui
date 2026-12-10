@@ -1,6 +1,6 @@
 # nina-scheduler-ui: user guide
 
-The app edits two things in the NINA Target Scheduler plugin's database: how many images you want of each filter on each target, and whether the target is active. This guide covers the daily routine, every part of the window, Sync from NINA, Settings and the keyboard. How the app maps this onto the database is in [how-it-works.md](how-it-works.md).
+The app edits two things in the NINA Target Scheduler plugin's database: how many images you want of each filter on each target, and whether the target is active. This guide covers the daily routine, every part of the window, Sync from NINA, exposure templates, Settings and the keyboard. How the app maps this onto the database is in [how-it-works.md](how-it-works.md).
 
 ## Before you start
 
@@ -63,6 +63,31 @@ The profile is found by the `Id` inside its `.profile` file and that file's `Seq
 
 **Fill N missing guids** gives every row that lacks one a new guid (projects, targets, plans, templates, acquired images and profile preferences). It is what the plugin's own migration did once at schema 22; run it on a database that still has empty guids.
 
+## Exposure templates
+
+**File > Templates...** shows every exposure template of a profile side by side, one column per template, in the order they were created (the order the plugin lists them). Every setting of the plugin's own template form is there and editable at once, so the templates can be compared and changed without opening them one at a time.
+
+| Setting | Allowed |
+|---|---|
+| Name, Filter | Required. Names must be unique in a profile. Filter offers the profile's filter wheel in NINA; any text is accepted when the profile file is not found. |
+| Default exposure (s) | 0 to 32767. |
+| Gain, Offset, Readout mode | A whole number, 0 or more. Blank uses the camera's setting. |
+| Binning | 1x1 to 4x4. |
+| Acceptable twilight, Twilight offset (min) | Nighttime, Astronomical, Nautical or Civil; -999 to 999. |
+| Dither after every | A whole number, 0 or more. Blank uses the project's setting. |
+| Maximum humidity (%) | 0 to 100; 0 ignores humidity. |
+| Enable classic avoidance, Classic separation (°), Classic width (days) | 0 to 180; 1 to 14. |
+| Relaxation scale, Minimum altitude (°), Maximum altitude (°), Moon must be down | Off or 1 to 8; -90 to 0; 0 to 30. |
+
+A changed cell turns yellow. A cell that cannot be saved turns red, the status line says what is allowed, and Save stays disabled. Nothing is written until **Save**; **Discard** drops the staged changes. Open the window with no unsaved count edits in the main window.
+
+- **New template** adds a column with the plugin's own defaults. Give it a name and a filter. A second template on the same filter is how to plan shorter exposures for a bright core: add for example `L HDR` on filter `L` with a short exposure, and it appears as one more row in the filter panel.
+- **Copy from profile...** takes settings from another profile's templates. Templates with the same name get the settings you tick (moon avoidance by default; also exposure, camera, twilight, dither, humidity). Tick *Add the templates this profile does not have* to bring over the others whole; for a profile with no templates yet it is ticked, which gives a new rig all templates of an existing one. The result is staged, so you can review and adjust it before Save.
+- The profile drop-down in this window also lists NINA profiles that have nothing in the scheduler yet.
+- Changing a default exposure changes the hours shown for every target that uses the template; frames already taken are not touched.
+
+Templates cannot be deleted or reordered here. Their order does not set the filter priority anyway: see [how it works](how-it-works.md#filter-order).
+
 ## Schema version
 
 The plugin sets the database's `user_version` and raises it when it is upgraded. On every start the app checks the version and that the database has all the tables and columns it reads and writes.
@@ -93,6 +118,7 @@ Applying switches to the new database at once. If the config file cannot be writ
 | Tab / Shift-Tab | boxes | Next / previous box; past the ends it returns to the list. |
 | Enter or Esc | box | Back to the list on the same target. Esc does not undo; typed numbers are already staged. |
 | F5 | anywhere | Reload from the database. |
+| Tab / Enter | Templates window | Tab moves across the templates, Enter moves down one setting. |
 
 ## Files
 
@@ -114,4 +140,4 @@ Applying switches to the new database at once. If the config file cannot be writ
 | Text is tiny or oversized | Start with `--scale 1.5` (150 %), or set `NINA_SCHEDULER_UI_SCALE`. |
 | Something odd | `--debug --log-file run.log` records what it did, including uncaught exceptions. |
 
-Not included: editing priority or rule weights, renaming, dropping targets, creating targets by hand and accepted counts.
+Not included: editing priority or rule weights, renaming, dropping targets, creating targets by hand, accepted counts, and deleting or reordering templates.
