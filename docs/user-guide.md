@@ -79,14 +79,17 @@ The profile is found by the `Id` inside its `.profile` file and that file's `Seq
 | Enable classic avoidance, Classic separation (°), Classic width (days) | 0 to 180; 1 to 14. |
 | Relaxation scale, Minimum altitude (°), Maximum altitude (°), Moon must be down | Off or 1 to 8; -90 to 0; 0 to 30. |
 
+When the templates are wider than the window, a scrollbar under them (or Shift + mouse wheel) moves them sideways; the setting names stay in place, and Tab brings the next template into view.
+
 A changed cell turns yellow. A cell that cannot be saved turns red, the status line says what is allowed, and Save stays disabled. Nothing is written until **Save**; **Discard** drops the staged changes. Open the window with no unsaved count edits in the main window.
 
 - **New template** adds a column with the plugin's own defaults. Give it a name and a filter. A second template on the same filter is how to plan shorter exposures for a bright core: add for example `L HDR` on filter `L` with a short exposure, and it appears as one more row in the filter panel.
 - **Copy from profile...** takes settings from another profile's templates. Templates with the same name get the settings you tick (moon avoidance by default; also exposure, camera, twilight, dither, humidity). Tick *Add the templates this profile does not have* to bring over the others whole; for a profile with no templates yet it is ticked, which gives a new rig all templates of an existing one. The result is staged, so you can review and adjust it before Save.
+- **Delete** under a template marks it for deletion (grey; **Undo delete** takes it back) and Save removes it. The two grey rows above the button show how many exposure plans use the template and how many of those have frames taken. Plans without frames are deleted with the template. A template whose plans have frames cannot be deleted here.
 - The profile drop-down in this window also lists NINA profiles that have nothing in the scheduler yet.
 - Changing a default exposure changes the hours shown for every target that uses the template; frames already taken are not touched.
 
-Templates cannot be deleted or reordered here. Their order does not set the filter priority anyway: see [how it works](how-it-works.md#filter-order).
+Templates cannot be reordered here. Their order does not set the filter priority anyway: see [how it works](how-it-works.md#filter-order).
 
 ## Schema version
 
@@ -140,4 +143,4 @@ Applying switches to the new database at once. If the config file cannot be writ
 | Text is tiny or oversized | Start with `--scale 1.5` (150 %), or set `NINA_SCHEDULER_UI_SCALE`. |
 | Something odd | `--debug --log-file run.log` records what it did, including uncaught exceptions. |
 
-Not included: editing priority or rule weights, renaming, dropping targets, creating targets by hand, accepted counts, and deleting or reordering templates.
+Not included: editing priority or rule weights, renaming, dropping targets, creating targets by hand, accepted counts, and reordering templates.

@@ -224,6 +224,7 @@ class TemplateEdits:
     def __init__(self, rows):
         self.rows = [dict(r) for r in rows]  # as stored; added templates have id None
         self.text = [{f.key: show(f, r[f.key]) for f in FIELDS} for r in self.rows]
+        self.deleted = set()  # indexes of stored templates staged for deletion
 
     def add(self, values=None):
         """Stage a new template (the plugin's defaults unless given); its index."""
@@ -236,11 +237,22 @@ class TemplateEdits:
     def set(self, i, key, text):
         self.text[i][key] = text
 
+    def delete(self, i):
+        """Stage a stored template for deletion, or take that back. A template
+        that was only staged as new is dropped at once."""
+        if self.is_new(i):
+            del self.rows[i], self.text[i]
+            self.deleted = {d - (d > i) for d in self.deleted}
+        else:
+            self.deleted ^= {i}
+
     def is_new(self, i):
         return self.rows[i]["id"] is None
 
     def changed(self, i, key):
         """True when saving would write this cell."""
+        if i in self.deleted:
+            return False
         if self.is_new(i):
             return True
         field, stored = BY_KEY[key], self.rows[i][key]
@@ -265,7 +277,11 @@ class TemplateEdits:
         return None
 
     def _names(self):
-        return [t["name"].strip().casefold() for t in self.text]
+        return [
+            t["name"].strip().casefold()
+            for i, t in enumerate(self.text)
+            if i not in self.deleted
+        ]
 
     def errors(self):
         found = (self.error(i, k) for i in range(len(self.rows)) for k in COLUMNS)
@@ -273,7 +289,13 @@ class TemplateEdits:
 
     @property
     def pending(self):
-        return any(self.changed(i, k) for i in range(len(self.rows)) for k in COLUMNS)
+        return bool(self.deleted) or any(
+            self.changed(i, k) for i in range(len(self.rows)) for k in COLUMNS
+        )
+
+    def deletions(self):
+        """Ids of the templates staged for deletion, for Store.save_templates."""
+        return [self.rows[i]["id"] for i in sorted(self.deleted)]
 
     def changes(self):
         """(updates, new) for Store.save_templates: {template id: {key: value}} and
@@ -291,7 +313,7 @@ class TemplateEdits:
                 for k in COLUMNS
                 if self.changed(i, k)
             }
-            if cells:
+            if cells and i not in self.deleted:
                 updates[row["id"]] = cells
         return updates, new
 

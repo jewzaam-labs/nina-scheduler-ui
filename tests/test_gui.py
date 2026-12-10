@@ -12,7 +12,7 @@ from unittest import mock
 from nina_scheduler_ui import config
 from nina_scheduler_ui import store as st
 from nina_scheduler_ui.controller import AppController
-from nina_scheduler_ui.templates_window import ERROR_BG
+from nina_scheduler_ui.templates_window import DELETED_BG, ERROR_BG
 from nina_scheduler_ui.widgets import EDITED_BG
 from tests.dbdiff import diff, snapshot
 from tests.schema import EXPOSURETEMPLATE
@@ -501,6 +501,36 @@ class TemplatesWindowTests(GuiCase):
         self.assertEqual({r["profileId"] for r in rows}, {"N"})
         self.assertEqual(sorted(r["name"] for r in rows), ["L", "R"])
         self.assertNotIn(None, [v for r in rows for v in r.values()])
+
+    def test_delete_is_staged_and_removes_only_that_template(self):
+        self.open_profile()
+        w = self.open()
+        w.delete_buttons[0].invoke()  # L: its plan has 40 accepted frames
+        self.assertFalse(w.edits.pending)
+        self.assertIn("cannot be deleted", w.status.cget("text"))
+        w.delete_buttons[1].invoke()  # R: no plan uses it
+        self.assertEqual(self.cell(w, "R", "name")[0].cget("bg"), DELETED_BG)
+        self.assertEqual(w.delete_buttons[1].cget("text"), "Undo delete")
+        changed = self.changed_by_save(w)
+        self.assertEqual(list(changed), [("exposuretemplate", 2)])
+        self.assertEqual([r["name"] for r in w.edits.rows], ["L"])
+        self.assertEqual(self.c.model.filters, ["L"])  # the main window follows
+
+    def test_wide_tables_scroll_sideways_with_the_names_in_place(self):
+        self.open_profile()
+        w = self.open()
+        cell = self.cell(w, "L", "name")[0]
+        self.assertEqual(cell.master, w.table)  # templates are in the canvas
+        self.assertNotEqual(w.names.winfo_parent(), str(w.canvas))  # names are not
+        region = [int(float(v)) for v in w.canvas.cget("scrollregion").split()]
+        self.assertEqual(region[2], w.table.winfo_reqwidth())
+        self.assertEqual(w.hbar.winfo_manager(), "grid")  # always has its place
+        self.assertTrue(w.canvas.cget("xscrollcommand"))  # and follows the canvas
+        heights = [
+            (w.names.rowconfigure(r)["minsize"], w.table.rowconfigure(r)["minsize"])
+            for r in range(w.table.grid_size()[1])
+        ]
+        self.assertTrue(all(a == b and a > 0 for a, b in heights))  # rows line up
 
     def test_staged_count_edits_block_the_window(self):
         self.open_profile()

@@ -35,6 +35,7 @@ graph LR
 | Untick / tick Active | `target.active` 0 / 1. The project is not touched. |
 | Edit a template | Only the changed columns of that `exposuretemplate` row. |
 | New or copied template | One `exposuretemplate` row with a value in every column (the plugin cannot load a null in a numeric column) and a new guid. |
+| Delete a template | The `exposuretemplate` row, the exposure plans that use it, and the override order and filter cadence rows of those plans' targets (they point at plans by position; the plugin clears them the same way). Refused when one of the plans has frames acquired or accepted. |
 | Sync, new target | A `project` (copy of the profile's latest, priority 0, state active, new guid), its six `ruleweight` rows and a `target`. No plans. |
 | Sync, coordinates | The target's RA, Dec and rotation. |
 | Sync, not in NINA | `target.active = 0` for ticked rows. |
@@ -58,7 +59,7 @@ The plugin has two ways to get a different order, neither of which the app touch
 
 - Every write is one transaction that also increments the `db_changes` counter table, so scripts that watch it see the change. A failure rolls everything back.
 - On every start the app checks `user_version` and that the database has every table and column the app reads or writes (`REQUIRED_COLUMNS` in `store.py`). Missing structure always stops the app. A verified version (23) or one you accepted before opens; any other version with the full structure is opened only after you agree.
-- The app never creates a database and never deletes rows.
+- The app never creates a database. The only rows it deletes are a template you delete and that template's exposure plans without frames.
 - Count and Active edits are staged in memory and reach the database on Save. Sync and guid fill apply immediately.
 - `--dryrun` logs every write as `[DRYRUN] Would ...` and skips it, including config and state files.
 

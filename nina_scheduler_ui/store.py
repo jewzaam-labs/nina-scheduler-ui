@@ -177,11 +177,16 @@ class Store:
 
     def templates(self, profile_id):
         """The profile's exposure templates as [{column (lower case): value}], in
-        the order they were created, which is how the plugin lists them."""
+        the order they were created, which is how the plugin lists them. Each also
+        has `plans` (exposure plans that use it) and `with_frames` (those of them
+        with frames acquired or accepted)."""
+        used = "from exposureplan ep where ep.exposuretemplateid=et.id"
         return [
             {k.lower(): r[k] for k in r.keys()}
             for r in self.conn.execute(
-                "select * from exposuretemplate where profileid=? order by id",
+                f"select et.*, (select count(*) {used}) plans, (select count(*) "
+                f"{used} and (ep.acquired>0 or ep.accepted>0)) with_frames "
+                "from exposuretemplate et where et.profileid=? order by et.id",
                 (profile_id,),
             )
         ]
@@ -366,16 +371,55 @@ class Store:
             log.append(f"{name}/{fname}: new plan {count}")
 
     # ---- exposure templates ----------------------------------------------
-    def save_templates(self, profile_id, updates, new):
+    def save_templates(self, profile_id, updates, new, delete=()):
         """updates: {template id: {column: value}}; new: [{column: value}] with a
-        value for every column in templates.COLUMNS. One transaction.
-        Returns lines describing what was written."""
-        if not updates and not new:
+        value for every column in templates.COLUMNS; delete: template ids.
+        One transaction. Returns lines describing what was written."""
+        if not updates and not new and not delete:
             return []
         if self.dryrun:
-            what = f"update {len(updates)} and add {len(new)} exposure templates"
+            what = (
+                f"update {len(updates)}, add {len(new)} and delete {len(delete)} "
+                "exposure templates"
+            )
             return [log.dryrun(logger, what)]
-        return self._transaction(lambda: self._save_templates(profile_id, updates, new))
+
+        def work():
+            lines = self._save_templates(profile_id, updates, new)
+            return lines + [self._delete_template(profile_id, t) for t in delete]
+
+        return self._transaction(work)
+
+    def _delete_template(self, profile_id, tid):
+        """Delete a template and the exposure plans that use it. Refused when one
+        of those plans has frames: they are the record of what was taken."""
+        c = self.conn
+        owner = c.execute(
+            "select name from exposuretemplate where id=? and profileid=?",
+            (tid, profile_id),
+        ).fetchone()
+        if owner is None:
+            raise ValueError(f"exposure template {tid} is not in this profile")
+        plans = c.execute(
+            "select targetid, acquired, accepted from exposureplan "
+            "where exposuretemplateid=?",
+            (tid,),
+        ).fetchall()
+        if any(p["acquired"] or p["accepted"] for p in plans):
+            raise ValueError(
+                f"{owner[0]}: exposure plans that use it have frames; not deleted"
+            )
+        # The plugin's override order and filter cadence rows point at a target's
+        # plans by position, so they go when a plan goes (the plugin does the same).
+        tables = {r[0] for r in c.execute("select name from sqlite_master")}
+        for table in {"overrideexposureorderitem", "filtercadenceitem"} & tables:
+            c.executemany(
+                f"delete from {table} where targetid=?",
+                {(p["targetid"],) for p in plans},
+            )
+        c.execute("delete from exposureplan where exposuretemplateid=?", (tid,))
+        c.execute("delete from exposuretemplate where id=?", (tid,))
+        return f"{owner[0]}: deleted with {len(plans)} empty exposure plans"
 
     def _save_templates(self, profile_id, updates, new):
         c, lines = self.conn, []
