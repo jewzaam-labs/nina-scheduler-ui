@@ -9,16 +9,19 @@ from unittest import mock
 from nina_scheduler_ui import config as appconfig
 from nina_scheduler_ui import controller
 from nina_scheduler_ui.store import Store
+from tests.schema import EXPOSURETEMPLATE
 
-DB = """
+DB = (
+    """
 create table project (Id integer primary key, profileId text, name text, state
   integer, priority integer, createdate integer, activedate integer,
   inactivedate integer, isMosaic integer, guid text);
 create table target (Id integer primary key, name text, active integer, projectid
   integer, ra real, dec real, epochcode integer, rotation real, roi real,
   guid text);
-create table exposuretemplate (Id integer primary key, profileId text, name text,
-  filtername text, defaultexposure real);
+"""
+    + EXPOSURETEMPLATE
+    + """
 create table exposureplan (Id integer primary key, profileId text, exposure real,
   desired integer, acquired integer, accepted integer, targetid integer,
   exposureTemplateId integer, enabled integer, guid text);
@@ -29,8 +32,10 @@ insert into project (Id,profileId,name,state,priority) values
   (1,'A','M1',1,0),(2,'B','M2',1,0),(3,'A','M3',3,0);
 insert into target (Id,name,active,projectid) values
   (1,'M1',1,1),(2,'M2',1,2),(3,'M3',1,3);
-insert into exposuretemplate values (1,'A','L','L',15),(2,'C','L','L',15);
+insert into exposuretemplate (Id,profileId,name,filtername,defaultexposure)
+  values (1,'A','L','L',15),(2,'C','L','L',15);
 """
+)
 XML = (
     '<Profile xmlns="http://schemas.datacontract.org/2004/07/NINA.Profile">'
     "<Id>{i}</Id><Name>{n}</Name><SequenceSettings>"

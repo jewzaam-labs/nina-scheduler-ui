@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from nina_scheduler_ui import log
+from nina_scheduler_ui import log, templates
 from nina_scheduler_ui.nina_targets import nina_profiles, norm, split_panel
 
 logger = logging.getLogger(__name__)
@@ -22,7 +22,7 @@ REQUIRED_COLUMNS = {
     "target": "id name active ra dec epochcode rotation roi projectid guid",
     "exposureplan": "id profileid exposure desired acquired accepted targetid "
     "exposuretemplateid enabled guid",
-    "exposuretemplate": "id profileid name defaultexposure",
+    "exposuretemplate": "id profileid guid " + " ".join(templates.COLUMNS),
     "ruleweight": "name weight projectid",
 }
 
@@ -127,9 +127,25 @@ class Store:
     def profiles(self):
         """[(profile_id, label)] for enabled profiles that have projects, sorted by
         label. Equal labels get the id appended."""
-        ids = [
+        return self._labelled(
             r[0] for r in self.conn.execute("select distinct profileid from project")
-        ]
+        )
+
+    def template_profiles(self):
+        """[(profile_id, label, number of templates)] for every enabled profile the
+        scheduler DB or NINA knows. Profiles without templates are included: a new
+        NINA profile can be given its templates here."""
+        count = dict(
+            self.conn.execute(
+                "select profileid, count(*) from exposuretemplate group by profileid"
+            )
+        )
+        ids = [i for i, _, _, _ in self.all_profiles()]
+        return [(i, label, count.get(i, 0)) for i, label in self._labelled(ids)]
+
+    def _labelled(self, ids):
+        """[(id, label)] for the enabled ones, sorted by label; equal labels get
+        the start of the id appended."""
         pairs = [
             (i, self.label(i))
             for i in ids
@@ -158,6 +174,21 @@ class Store:
             ((i, self.label(i), i in db, i in self.nina) for i in db | set(self.nina)),
             key=lambda x: x[1].casefold(),
         )
+
+    def templates(self, profile_id):
+        """The profile's exposure templates as [{column (lower case): value}], in
+        the order they were created, which is how the plugin lists them."""
+        return [
+            {k.lower(): r[k] for k in r.keys()}
+            for r in self.conn.execute(
+                "select * from exposuretemplate where profileid=? order by id",
+                (profile_id,),
+            )
+        ]
+
+    def wheel_filters(self, profile_id):
+        """Filter names of the profile's filter wheel in NINA; [] when unknown."""
+        return self.nina.get(profile_id, {}).get("filters", [])
 
     def filters(self, profile_id):
         """Exposure template names of a profile, in template order."""
@@ -333,6 +364,50 @@ class Store:
                 (profile_id, count, tid, tpl_id, str(uuid.uuid4())),
             )
             log.append(f"{name}/{fname}: new plan {count}")
+
+    # ---- exposure templates ----------------------------------------------
+    def save_templates(self, profile_id, updates, new):
+        """updates: {template id: {column: value}}; new: [{column: value}] with a
+        value for every column in templates.COLUMNS. One transaction.
+        Returns lines describing what was written."""
+        if not updates and not new:
+            return []
+        if self.dryrun:
+            what = f"update {len(updates)} and add {len(new)} exposure templates"
+            return [log.dryrun(logger, what)]
+        return self._transaction(lambda: self._save_templates(profile_id, updates, new))
+
+    def _save_templates(self, profile_id, updates, new):
+        c, lines = self.conn, []
+        for tid, cells in updates.items():
+            if not set(cells) <= set(templates.COLUMNS):
+                raise ValueError(f"not template columns: {sorted(cells)}")
+            owner = c.execute(
+                "select name from exposuretemplate where id=? and profileid=?",
+                (tid, profile_id),
+            ).fetchone()
+            if owner is None:
+                raise ValueError(f"exposure template {tid} is not in this profile")
+            assign = ", ".join(f'"{k}"=?' for k in cells)
+            c.execute(
+                f"update exposuretemplate set {assign} where id=?",
+                (*cells.values(), tid),
+            )
+            changed = ", ".join(f"{k}={v}" for k, v in cells.items())
+            lines.append(f"{owner[0]}: {changed}")
+        # Every column gets a value: the plugin cannot load a template with a null
+        # in a numeric column.
+        columns = ("profileid", "guid", *templates.COLUMNS)
+        names = ", ".join(f'"{k}"' for k in columns)
+        marks = ", ".join("?" * len(columns))
+        for row in new:
+            values = [row[k] for k in templates.COLUMNS]
+            c.execute(
+                f"insert into exposuretemplate ({names}) values ({marks})",
+                (profile_id, str(uuid.uuid4()), *values),
+            )
+            lines.append(f"{row['name']}: new template")
+        return lines
 
     # ---- NINA sync -------------------------------------------------------
     def _existing_targets(self, profile_id):

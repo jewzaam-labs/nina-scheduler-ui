@@ -46,8 +46,23 @@ def _local(tag):
     return tag.rsplit("}", 1)[-1]
 
 
+def _wheel_filters(top):
+    """Filter names in FilterWheelSettings/FilterWheelFilters, in wheel order."""
+    wheel = next(
+        (
+            c
+            for c in top.get("FilterWheelSettings", ())
+            if _local(c.tag) == "FilterWheelFilters"
+        ),
+        (),
+    )
+    names = (n.text for info in wheel for n in info if _local(n.tag) == "_name")
+    return [n for n in names if n]
+
+
 def profile_header(path):
-    """(profile id, name, saved-targets folder) from a *.profile file, else None."""
+    """(profile id, name, saved-targets folder, filter wheel names) from a
+    *.profile file, else None."""
     try:
         top = {_local(c.tag): c for c in ET.parse(path).getroot()}
         folder = next(
@@ -58,17 +73,19 @@ def profile_header(path):
             ),
             None,
         )
-        return top["Id"].text, (top["Name"].text if "Name" in top else ""), folder
+        name = top["Name"].text if "Name" in top else ""
+        return top["Id"].text, name, folder, _wheel_filters(top)
     except ET.ParseError, KeyError, OSError, StopIteration:
         return None
 
 
 def nina_profiles(profiles_dir):
-    """{profile_id: {"name", "folder"}} for every *.profile (no targets are read)."""
+    """{profile_id: {"name", "folder", "filters"}} for every *.profile (no targets
+    are read)."""
     if not profiles_dir or not Path(profiles_dir).is_dir():
         return {}
     heads = (profile_header(p) for p in sorted(Path(profiles_dir).glob("*.profile")))
-    return {h[0]: {"name": h[1], "folder": h[2]} for h in heads if h}
+    return {h[0]: {"name": h[1], "folder": h[2], "filters": h[3]} for h in heads if h}
 
 
 def load_folder(folder):

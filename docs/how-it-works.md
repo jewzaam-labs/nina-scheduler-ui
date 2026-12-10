@@ -33,6 +33,8 @@ graph LR
 |---|---|
 | Change a desired count | Updates `exposureplan.desired`; inserts a plan (`exposure = -1`, nothing acquired or accepted) when the filter has none. |
 | Untick / tick Active | `target.active` 0 / 1. The project is not touched. |
+| Edit a template | Only the changed columns of that `exposuretemplate` row. |
+| New or copied template | One `exposuretemplate` row with a value in every column (the plugin cannot load a null in a numeric column) and a new guid. |
 | Sync, new target | A `project` (copy of the profile's latest, priority 0, state active, new guid), its six `ruleweight` rows and a `target`. No plans. |
 | Sync, coordinates | The target's RA, Dec and rotation. |
 | Sync, not in NINA | `target.active = 0` for ticked rows. |
@@ -41,6 +43,12 @@ graph LR
 Rule weights for a new project are (stored times 100): Meridian Window Priority 75, Mosaic Completion 0, Percent Complete 20, Project Priority 100, Setting Soonest 50, Target Switch Penalty 33.
 
 Hours are `desired * exposure / 3600`, using the template's default exposure when the plan has `-1`.
+
+## Filter order
+
+The plugin works through a target's exposure plans in the order they were created (plan Id; `Target.OrderExposurePlans` in the plugin source). With a project's filter switch frequency at 0 it takes the first plan that is not finished, so that order is the filter priority. The order of the templates has no effect by itself.
+
+The app creates new plans in template order, whatever order the counts were typed in. A plan added to a target later still comes after the plans the target already has. Neither the plugin nor the app can reorder existing plans.
 
 ## Safety
 
@@ -62,14 +70,17 @@ If two profiles have the same name, the drop-down shows the start of the id in b
 graph TD
     main["__main__.py: CLI, opens the Store"]
     controller["controller.py: owns the Tk root"]
-    windows["main_window, sync_window, settings_window"]
+    windows["main_window, sync_window, templates_window, settings_window"]
     model["model.py: staged edits, totals, sort, filter"]
+    templates["templates.py: template fields, checks, staged edits"]
     store["store.py: SQLite layer"]
     nina["nina_targets.py: .profile and target JSON"]
     config["config.py: config and state files"]
 
     main --> controller
     controller --> windows
+    windows --> templates
+    store --> templates
     controller --> model
     controller --> store
     controller --> config
@@ -77,6 +88,6 @@ graph TD
     store --> nina
 ```
 
-The root is a hidden `tk.Tk` owned by the controller; each window is a `Toplevel` it holds. `model.py` has no tkinter, so the edit logic is tested without a display. `dpi.py` scales fonts and sizes, `log.py` sets up command-line logging.
+The root is a hidden `tk.Tk` owned by the controller; each window is a `Toplevel` it holds. `model.py` and `templates.py` have no tkinter, so the edit logic is tested without a display. The template fields and their ranges mirror the plugin's own form (`ExposureTemplateView.xaml`, plugin 5.9.6.1). `dpi.py` scales fonts and sizes, `log.py` sets up command-line logging.
 
 `make check` runs black, flake8, mypy, xenon (complexity), pytest with an 80 % coverage floor and the reachability check. GUI tests need a display (CI uses `xvfb-run`) and skip without one unless `NINA_SCHEDULER_UI_REQUIRE_DISPLAY` is set.

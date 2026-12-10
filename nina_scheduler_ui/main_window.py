@@ -94,6 +94,7 @@ class MainWindow:
         for label, mnemonic, key, command in (
             ("Reload", 0, "F5", c.reload),
             ("Sync from NINA…", 0, None, c.open_sync),
+            ("Templates…", 0, None, c.open_templates),
             ("Settings…", 1, None, c.open_settings),  # S is taken by Sync
         ):
             file_menu.add_command(

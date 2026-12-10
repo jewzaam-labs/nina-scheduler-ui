@@ -1,6 +1,6 @@
 # STATUS nina-scheduler-ui
-state: delivered (iterating on user feedback)
-progress: UI (counts, active, sync from NINA, guid fill) built and tested on copies of the user's DB; standards audit applied: package layout, CLI flags (--debug --dryrun --quiet --log-file --scale), model/controller/window architecture, DPI scaling, `make check` green
+state: template editor built, in review (draft PR)
+progress: counts, active, Sync from NINA, guid fill, schema check; new: File > Templates (all templates of a profile side by side, new template, copy from another profile). `make check` green. Tried on a copy of the merged database with a whole-database diff of every save.
 blocked-on-you: nothing
-next-checkpoint: user tries the UI on the host (including at a scaled display); feedback drives the next change
-updated: 2026-12-08
+next-checkpoint: the user tries the template editor on the host
+updated: 2026-12-10
