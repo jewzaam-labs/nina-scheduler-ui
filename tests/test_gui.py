@@ -510,7 +510,7 @@ class TemplatesWindowTests(GuiCase):
         self.assertIn("cannot be deleted", w.status.cget("text"))
         w.delete_buttons[1].invoke()  # R: no plan uses it
         self.assertEqual(self.cell(w, "R", "name")[0].cget("bg"), DELETED_BG)
-        self.assertEqual(w.delete_buttons[1].cget("text"), "Undo delete")
+        self.assertEqual(w.delete_buttons[1].cget("text"), "Undo")
         changed = self.changed_by_save(w)
         self.assertEqual(list(changed), [("exposuretemplate", 2)])
         self.assertEqual([r["name"] for r in w.edits.rows], ["L"])
@@ -526,6 +526,25 @@ class TemplatesWindowTests(GuiCase):
         self.assertEqual(region[2], w.table.winfo_reqwidth())
         self.assertEqual(w.hbar.winfo_manager(), "grid")  # always has its place
         self.assertTrue(w.canvas.cget("xscrollcommand"))  # and follows the canvas
+        shown = lambda: (w.more[-1].cget("text"), w.more[1].cget("text"))  # noqa: E731
+        w._scrolled("0.0", "0.6")  # at the left end, more to the right
+        self.assertEqual(shown(), ("", "▶"))
+        w._scrolled("0.2", "0.8")
+        self.assertEqual(shown(), ("◀", "▶"))
+        w._scrolled("0.0", "1.0")  # everything fits
+        self.assertEqual(shown(), ("", ""))
+
+    def test_blank_cells_say_what_blank_means_and_text_is_left_aligned(self):
+        self.open_profile()
+        w = self.open()
+        gain, dither = (self.cell(w, "L", k)[2] for k in ("gain", "ditherevery"))
+        self.assertEqual(gain.cget("justify"), "left")
+        if tk.TkVersion >= 9:  # the hint needs Tk 9
+            self.assertEqual(
+                (gain.cget("placeholder"), dither.cget("placeholder")),
+                ("(Camera)", "(Project)"),
+            )
+        self.assertEqual(self.cell(w, "L", "gain")[1].get(), "")  # no value
         heights = [
             (w.names.rowconfigure(r)["minsize"], w.table.rowconfigure(r)["minsize"])
             for r in range(w.table.grid_size()[1])

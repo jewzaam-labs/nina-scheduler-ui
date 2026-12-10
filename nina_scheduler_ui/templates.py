@@ -22,6 +22,7 @@ class Field(NamedTuple):
     choices: tuple = ()
     first: int = 0  # stored value of the first choice
     group: str = ""  # settings copied together from another profile; "" = never
+    hint: str = ""  # shown in grey in an empty cell, as the plugin does
 
 
 FIELDS = (
@@ -30,10 +31,10 @@ FIELDS = (
     Field(
         "defaultexposure", "Default exposure (s)", "float", 0, 32767, group="Exposure"
     ),
-    Field("gain", "Gain (blank = camera)", "blank", group="Camera"),
-    Field("offset", "Offset (blank = camera)", "blank", group="Camera"),
+    Field("gain", "Gain", "blank", group="Camera", hint="(Camera)"),
+    Field("offset", "Offset", "blank", group="Camera", hint="(Camera)"),
     Field("bin", "Binning", "choice", choices=BINNING, first=1, group="Camera"),
-    Field("readoutmode", "Readout mode (blank = camera)", "blank", group="Camera"),
+    Field("readoutmode", "Readout mode", "blank", group="Camera", hint="(Camera)"),
     Field(
         "twilightlevel",
         "Acceptable twilight",
@@ -43,7 +44,11 @@ FIELDS = (
     ),
     Field("minutesoffset", "Twilight offset (min)", "int", -999, 999, group="Twilight"),
     Field(
-        "ditherevery", "Dither after every (blank = project)", "blank", group="Dither"
+        "ditherevery",
+        "Dither after every",
+        "blank",
+        group="Dither",
+        hint="(Project)",
     ),
     Field(
         "maximumhumidity",
