@@ -136,6 +136,17 @@ DEFAULTS = {
 }
 
 
+def _number(value):
+    """Every digit: the text is what gets saved when a value is copied or typed."""
+    return str(int(value)) if value == int(value) else repr(value)
+
+
+def _choice(field, value):
+    i = value - field.first
+    known = i == int(i) and 0 <= i < len(field.choices)
+    return field.choices[int(i)] if known else _number(value)
+
+
 def show(field, value):
     """The text a cell shows for a stored value."""
     if value is None:
@@ -146,11 +157,7 @@ def show(field, value):
         return "1" if value else "0"
     if field.kind == "blank":
         return "" if value < 0 else str(value)
-    if field.kind == "choice":
-        i = value - field.first
-        if i == int(i) and 0 <= i < len(field.choices):
-            return field.choices[int(i)]
-    return f"{value:g}"
+    return _choice(field, value) if field.kind == "choice" else _number(value)
 
 
 def _parse_text(field, text):

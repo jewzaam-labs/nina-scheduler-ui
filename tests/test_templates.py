@@ -179,6 +179,17 @@ class EditsTests(DbCase):
         self.assertEqual(e.stage_copy(theirs, ["Moon avoidance"], False), (0, 0))
         self.assertFalse(e.pending)
 
+    def test_copying_writes_the_exact_number_not_a_rounded_one(self):
+        theirs = self.s.templates("Q")
+        theirs[0]["moonavoidanceseparation"] = 110.123456789
+        e = self.edits()
+        e.stage_copy(theirs, ["Moon avoidance"], False)
+        self.assertEqual(
+            e.changes(), ({10: {"moonavoidanceseparation": 110.123456789}}, [])
+        )
+        separation = field("moonavoidanceseparation")
+        self.assertEqual(tp.show(separation, 120.0), "120")  # still no ".0"
+
     def test_copying_ignores_a_template_staged_for_deletion(self):
         theirs = self.s.templates("Q")
         theirs[0]["moonavoidancewidth"] = 7  # their L differs from ours
