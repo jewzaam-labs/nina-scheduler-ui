@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from nina_scheduler_ui.config import AppConfig
 from nina_scheduler_ui.store import NewSchemaVersion, Store
+from tests.dbdiff import diff, snapshot
 
 DDL = """
 create table project (Id integer primary key, profileId text, name text, state
@@ -74,6 +75,22 @@ class T(unittest.TestCase):
             self.s.apply("P", {"M1": {"counts": {"L": 5, "X": 30}}})
         self.assertEqual(
             self.q("select desired from exposureplan where Id=1"), [(120,)]
+        )
+
+    def test_new_plans_follow_the_template_order_not_the_typing_order(self):
+        before = snapshot(self.path)
+        self.s.apply("P", {"M1": {"counts": {"S": 30, "R": 20}}})  # S typed first
+        changed = diff(before, snapshot(self.path))
+        self.assertEqual(
+            {table for table, _ in changed}, {"exposureplan", "db_changes"}
+        )
+        new_plans = sorted(rowid for table, rowid in changed if table == "exposureplan")
+        self.assertEqual(
+            [changed["exposureplan", i]["exposureTemplateId"][1] for i in new_plans],
+            [
+                2,
+                3,
+            ],  # R (template 2) gets the lower plan id, so the plugin takes it first
         )
 
     def test_target_must_be_unique_and_open(self):
