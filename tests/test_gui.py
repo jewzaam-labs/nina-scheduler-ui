@@ -516,6 +516,31 @@ class TemplatesWindowTests(GuiCase):
         self.assertEqual([r["name"] for r in w.edits.rows], ["L"])
         self.assertEqual(self.c.model.filters, ["L"])  # the main window follows
 
+    def test_a_save_is_logged_line_by_line(self):
+        self.open_profile()
+        w = self.open()
+        self.cell(w, "L", "gain")[1].set("100")
+        w.delete_buttons[1].invoke()
+        with self.assertLogs("nina_scheduler_ui.controller", "INFO") as logs:
+            w.save_btn.invoke()
+        text = " ".join(logs.output)
+        self.assertIn("L: gain=100", text)
+        self.assertIn("R: deleted", text)
+
+    def test_a_failed_save_is_logged_with_its_traceback(self):
+        self.open_profile()
+        w = self.open()
+        self.cell(w, "L", "gain")[1].set("100")
+        store = self.c.model.store
+        with (
+            mock.patch.object(store, "save_templates", side_effect=OSError("disk")),
+            self.assertLogs("nina_scheduler_ui.controller", "ERROR") as logs,
+        ):
+            w.save_btn.invoke()
+        self.assertIn("Traceback", logs.output[0])
+        self.mb.showerror.assert_called_once()
+        self.assertTrue(w.edits.pending)  # the edits stay staged
+
     def test_wide_tables_scroll_sideways_with_the_names_in_place(self):
         self.open_profile()
         w = self.open()
