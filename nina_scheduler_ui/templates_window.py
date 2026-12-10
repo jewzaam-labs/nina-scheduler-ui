@@ -9,6 +9,7 @@ from nina_scheduler_ui import templates as tp
 from nina_scheduler_ui.widgets import EDITED_BG, FONT_BOLD, GREY
 
 ERROR_BG, BORDER, DELETED_BG = "#f4b6b6", "#adadad", "#c9c9c9"
+MORE_BG, MORE_FG = "#cfe2f8", "#1f4e8c"  # the bands that say "more this way"
 HELP = (
     "One column per template, in the order they were created. Tab moves across "
     "the templates, Enter moves down, Shift + mouse wheel scrolls sideways. "
@@ -77,20 +78,43 @@ class TemplatesWindow:
         its place, so narrowing the window cannot push it out of sight."""
         body = tk.Frame(self.top)
         body.pack(fill="both", expand=True, padx=8, pady=(0, 6))
-        body.columnconfigure(1, weight=1)
+        body.columnconfigure(2, weight=1)
         self.names = tk.Frame(body)
         self.names.grid(row=0, column=0, sticky="nw")
         self.canvas = tk.Canvas(body, highlightthickness=0)
-        self.canvas.grid(row=0, column=1, sticky="nsew")
+        self.canvas.grid(row=0, column=2, sticky="nsew")
         self.table = tk.Frame(self.canvas)
         self.canvas.create_window((0, 0), window=self.table, anchor="nw")
-        self.hbar = ttk.Scrollbar(body, orient="horizontal", command=self.canvas.xview)
-        self.hbar.grid(row=1, column=1, sticky="ew")
-        self.canvas.config(xscrollcommand=self.hbar.set)
+        # A band on each side shows an arrow while templates are hidden that way.
+        self.more = {}
+        for column, step in ((1, -1), (3, 1)):
+            band = tk.Label(body, width=2, font=FONT_BOLD, fg=MORE_FG, cursor="hand2")
+            band.grid(row=0, column=column, sticky="ns")
+            band.bind("<Button-1>", lambda e, s=step: self._scroll(s))
+            self.more[step] = band
+        self.hbar = tk.Scrollbar(  # not ttk: the Windows 11 themed one is a hairline
+            body, orient="horizontal", command=self.canvas.xview, width=self._s(18)
+        )
+        self.hbar.grid(row=1, column=2, sticky="ew")
+        self.canvas.config(xscrollcommand=self._scrolled)
         self.top.bind("<Shift-MouseWheel>", self._wheel)
 
     def _wheel(self, event):
-        self.canvas.xview_scroll(-1 if event.delta > 0 else 1, "units")
+        self._scroll(-1 if event.delta > 0 else 1)
+
+    def _scroll(self, step):
+        """One template to the left (-1) or right (1)."""
+        self.canvas.xview_scroll(step, "units")
+
+    def _scrolled(self, first, last):
+        """The canvas moved: move the scrollbar and show where there is more."""
+        self.hbar.set(first, last)
+        hidden = {-1: float(first) > 0.001, 1: float(last) < 0.999}
+        for step, band in self.more.items():
+            band.config(
+                text={-1: "◀", 1: "▶"}[step] if hidden[step] else "",
+                bg=MORE_BG if hidden[step] else self.top.cget("bg"),
+            )
 
     def _label_of(self, profile_id):
         return next(n for i, n, _ in self._profiles if i == profile_id)
@@ -143,7 +167,7 @@ class TemplatesWindow:
             for i in columns:
                 value = "" if self.edits.is_new(i) else self.edits.rows[i][key]
                 ttk.Label(self.table, text=value, foreground=GREY).grid(
-                    row=row, column=i, sticky="e", padx=4
+                    row=row, column=i, sticky="w", padx=4
                 )
             row += 1
         return row
@@ -157,8 +181,10 @@ class TemplatesWindow:
         """Size the canvas to the table, but never wider than the screen allows."""
         self.top.update_idletasks()
         width, height = self.table.winfo_reqwidth(), self.table.winfo_reqheight()
-        room = self.top.winfo_screenwidth() - self.names.winfo_reqwidth() - self._s(80)
+        room = self.top.winfo_screenwidth() - self.names.winfo_reqwidth() - self._s(130)
+        column = self.cells[0, "name"][0].winfo_reqwidth() if self.cells else 0
         self.canvas.config(
+            xscrollincrement=column,  # the arrows and the wheel move one template
             scrollregion=(0, 0, width, height),
             width=max(min(width, room), 1),
             height=max(height, 1),
@@ -183,12 +209,10 @@ class TemplatesWindow:
         elif field.kind == "bool":
             w = ttk.Checkbutton(frame, variable=var, onvalue="1", offvalue="0")
         else:
-            justify = "left" if field.kind == "text" else "right"
             w = tk.Entry(  # not ttk: its background shows the cell's state
                 frame,
                 textvariable=var,
                 width=CELL_WIDTH + 3,
-                justify=justify,
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=BORDER,
@@ -198,6 +222,13 @@ class TemplatesWindow:
             w.pack()
         else:
             w.pack(fill="x")
+        if field.hint:
+            try:
+                w.config(placeholder=field.hint, placeholderforeground=GREY)
+            except tk.TclError:
+                # shortcut: no hint on Tk 8.6 (the option came with Tk 9); the
+                # user guide says what a blank means. Draw it by hand if 8.6 matters.
+                pass
         if i in self.edits.deleted:
             w.config(state="disabled")
         w.bind("<Return>", lambda e: self._focus_below(i, field.key))
@@ -206,7 +237,7 @@ class TemplatesWindow:
         self.cells[i, field.key] = (frame, var, w)
 
     def _build_delete(self, row, i):
-        text = "Undo delete" if i in self.edits.deleted else "Delete"
+        text = "Undo" if i in self.edits.deleted else "Delete"
         button = ttk.Button(
             self.table, text=text, command=lambda: self.toggle_delete(i)
         )

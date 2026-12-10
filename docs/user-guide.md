@@ -71,21 +71,21 @@ The profile is found by the `Id` inside its `.profile` file and that file's `Seq
 |---|---|
 | Name, Filter | Required. Names must be unique in a profile. Filter offers the names in the profile's filter wheel in NINA, when its profile file is found; other text can be typed as well, so check the spelling against the wheel. |
 | Default exposure (s) | 0 to 32767. |
-| Gain, Offset, Readout mode | A whole number, 0 or more. Blank uses the camera's setting. |
+| Gain, Offset, Readout mode | A whole number, 0 or more. Blank uses the camera's setting; an empty cell shows a grey `(Camera)`, as the plugin does. |
 | Binning | 1x1 to 4x4. |
 | Acceptable twilight, Twilight offset (min) | Nighttime, Astronomical, Nautical or Civil; -999 to 999. |
-| Dither after every | A whole number, 0 or more. Blank uses the project's setting. |
+| Dither after every | A whole number, 0 or more. Blank uses the project's setting; an empty cell shows a grey `(Project)`. |
 | Maximum humidity (%) | 0 to 100; 0 ignores humidity. |
 | Enable classic avoidance, Classic separation (°), Classic width (days) | 0 to 180; 1 to 14. |
 | Relaxation scale, Minimum altitude (°), Maximum altitude (°), Moon must be down | Off or 1 to 8; -90 to 0; 0 to 30. |
 
-When the templates are wider than the window, a scrollbar under them (or Shift + mouse wheel) moves them sideways; the setting names stay in place, and Tab brings the next template into view.
+When the templates are wider than the window, a blue band with an arrow appears on the side where more templates are hidden. Click the band, drag the scrollbar under the table or use Shift + mouse wheel to move sideways; the setting names stay in place, and Tab brings the next template into view.
 
 A changed cell turns yellow. A cell that cannot be saved turns red, the status line says what is allowed, and Save stays disabled. Nothing is written until **Save**; **Discard** drops the staged changes. Open the window with no unsaved count edits in the main window.
 
 - **New template** adds a column with the plugin's own defaults. Give it a name and a filter. A second template on the same filter is how to plan shorter exposures for a bright core: add for example `L HDR` on filter `L` with a short exposure, and it appears as one more row in the filter panel.
 - **Copy from profile...** takes settings from another profile's templates. Templates with the same name get the settings you tick (moon avoidance by default; also exposure, camera, twilight, dither, humidity). Tick *Add the templates this profile does not have* to bring over the others whole; for a profile with no templates yet it is ticked, which gives a new rig all templates of an existing one. The result is staged, so you can review and adjust it before Save.
-- **Delete** under a template marks it for deletion (grey; **Undo delete** takes it back) and Save removes it. The two grey rows above the button show how many exposure plans use the template and how many of those have frames taken. Plans without frames are deleted with the template. A template whose plans have frames cannot be deleted here.
+- **Delete** under a template marks it for deletion (grey; **Undo** takes it back) and Save removes it. The two grey rows above the button show how many exposure plans use the template and how many of those have frames taken. Plans without frames are deleted with the template. A template whose plans have frames cannot be deleted here.
 - The profile drop-down in this window also lists NINA profiles that have nothing in the scheduler yet.
 - Changing a default exposure changes the hours shown for every target that uses the template; frames already taken are not touched.
 
