@@ -286,14 +286,18 @@ class Store:
 
     def _apply(self, profile_id, changes):
         log = []
+        # The plugin works through a target's plans in the order they were created
+        # (plan Id), so new plans follow the template order, not the typing order.
+        order = {name: i for i, name in enumerate(self.filters(profile_id))}
         for name, ch in changes.items():
             ids = self._target_ids(profile_id, lambda n: n == name)
             if not ids:
                 raise ValueError(f"target '{name}' not found in profile")
             if "hidden" in ch:
                 self._set_active(name, ids, ch["hidden"], log)
-            for fname, count in ch.get("counts", {}).items():
-                self._set_count(profile_id, name, fname, int(count), log)
+            counts = ch.get("counts", {})
+            for fname in sorted(counts, key=lambda f: order.get(f, len(order))):
+                self._set_count(profile_id, name, fname, int(counts[fname]), log)
         return log
 
     def _set_active(self, name, ids, hidden, log):
