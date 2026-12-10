@@ -302,8 +302,8 @@ def open_store(cfg, *, dryrun=False):
 
 def _ask_yes_no(title, text):
     """A question before the main window exists (or beside it)."""
+    created = tk._default_root is None  # before tk.Tk(), which sets it
     root = tk._default_root or tk.Tk()
-    created = tk._default_root is None
     if created:
         root.withdraw()
     try:

@@ -221,6 +221,23 @@ class ConfigTests(unittest.TestCase):
             controller.open_store(self.cfg()).conn.close()
         ask.assert_not_called()
 
+    def test_the_question_before_the_main_window_leaves_no_window_behind(self):
+        tk = controller.tk
+        root = mock.Mock()
+
+        def make_root():  # like the real tk.Tk(): the first root becomes the default
+            tk._default_root = root
+            return root
+
+        with (
+            mock.patch.object(tk, "_default_root", None),
+            mock.patch.object(tk, "Tk", side_effect=make_root),
+            mock.patch.object(controller.messagebox, "askyesno", return_value=True),
+        ):
+            self.assertTrue(controller._ask_yes_no("title", "text"))
+        root.withdraw.assert_called_once()
+        root.destroy.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
