@@ -9,7 +9,6 @@ Desktop app to manage NINA Target Scheduler targets by exposure count and active
 
 - [User guide](docs/user-guide.md): the routine, every window, Sync from NINA, exposure templates, Settings, keyboard, troubleshooting.
 - [How it works](docs/how-it-works.md): what is read and written in the database, safety, code layout.
-- [STATUS.md](STATUS.md): current state of the project.
 
 ## Overview
 

@@ -247,7 +247,7 @@ class StoreTests(DbCase):
                 }
             },
         )
-        self.assertIsNotNone(counter)  # the scripts' change counter was bumped
+        self.assertIsNotNone(counter)  # the change counter was bumped
 
     def test_a_new_template_fills_every_column(self):
         new = {**tp.DEFAULTS, "name": "L HDR", "filtername": "L"}

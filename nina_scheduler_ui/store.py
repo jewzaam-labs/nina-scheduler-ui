@@ -60,7 +60,7 @@ GUID_TABLES = (
     "acquiredimage",
     "profilepreference",
 )
-DEFAULT_STATES = (0, 1)  # draft, active; 2/3 are your processing stages
+DEFAULT_STATES = (0, 1)  # draft, active; inactive (2) and closed (3) are not listed
 STATES_SQL = ",".join(map(str, DEFAULT_STATES))
 NEW_PROJECT = {
     "minimumtime": 30,
@@ -293,7 +293,7 @@ class Store:
 
     # ---- writing -------------------------------------------------------
     def _transaction(self, work):
-        """Run work() and commit, bumping the change counter the scripts keep; roll
+        """Run work() and commit, bumping the change counter in db_changes; roll
         everything back on any error."""
         c = self.conn
         start = c.total_changes
