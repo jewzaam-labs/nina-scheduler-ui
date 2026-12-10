@@ -45,7 +45,7 @@ Edited targets turn yellow and an "Unsaved changes" tag appears next to the butt
 
 A target whose Active box you just changed stays in the list, whatever the *Show inactive* setting says, until you Save. That makes an accidental click undoable with Space.
 
-Save writes everything in one transaction and bumps the `db_changes` counter your own scripts keep. If anything fails, nothing is written.
+Save writes everything in one transaction and bumps the change counter in the `db_changes` table. If anything fails, nothing is written.
 
 ## Sync from NINA
 
@@ -53,7 +53,7 @@ Save writes everything in one transaction and bumps the `db_changes` counter you
 
 | Change | Ticked by default | What applying does |
 |---|---|---|
-| New target | yes | Creates a project named after the target, with the target, a guid and your standard rule weights. Mosaic panels share one project, named without the ` Panel n` suffix. The project copies the profile's most recent project (minimum altitude, horizon and so on), with priority 0. |
+| New target | yes | Creates a project named after the target, with the target, a guid and the rule weights listed in [how it works](how-it-works.md#what-the-app-writes). Mosaic panels share one project, named without the ` Panel n` suffix. The project copies the profile's most recent project (minimum altitude, horizon and so on), with priority 0. |
 | Coordinates changed | yes | Updates RA, Dec and rotation. |
 | Not in NINA | no | The target is active in the scheduler but missing from NINA. Tick it to make it inactive. |
 

@@ -47,9 +47,7 @@ Hours are `desired * exposure / 3600`, using the template's default exposure whe
 
 ## Filter order
 
-By default the plugin works through a target's exposure plans in the order they were created. With a project's filter switch frequency at 0 it takes the first plan that is not finished, so that order is the filter priority. The order of the templates has no effect by itself.
-
-This was checked with the plugin's own planner (plugin 5.9.6.1, plan preview): a target whose `LeXtr` plan was created before its `UVIR` plan got `LeXtr` first, although `UVIR` is the earlier template and was not rejected. In the plugin's source the sort by plan Id is `Target.OrderExposurePlans`.
+By default the plugin works through a target's exposure plans in the order they were created (plan Id). With a project's filter switch frequency at 0 it takes the first plan that is not finished, so that order is the filter priority. The order of the templates has no effect by itself.
 
 The app creates new plans in template order, whatever order the counts were typed in. A plan added to a target later still comes after the plans the target already has; the app does not reorder existing plans.
 
@@ -57,7 +55,7 @@ The plugin has two ways to get a different order, neither of which the app touch
 
 ## Safety
 
-- Every write is one transaction that also increments the `db_changes` counter table, so scripts that watch it see the change. A failure rolls everything back.
+- Every write is one transaction that also increments the counter in the `db_changes` table. A failure rolls everything back.
 - On every start the app checks `user_version` and that the database has every table and column the app reads or writes (`REQUIRED_COLUMNS` in `store.py`). Missing structure always stops the app. A verified version (23) or one you accepted before opens; any other version with the full structure is opened only after you agree.
 - The app never creates a database. The only rows it deletes are a template you delete and that template's exposure plans without frames.
 - Count and Active edits are staged in memory and reach the database on Save. Sync and guid fill apply immediately.
