@@ -68,6 +68,18 @@ class MainTests(unittest.TestCase):
         self.assertIn("scheduler DB not found", err.call_args.args[1])
         App.assert_not_called()
 
+    def test_declining_a_new_version_exits_without_an_error_box(self):
+        from nina_scheduler_ui import controller
+
+        with mock.patch(
+            "nina_scheduler_ui.controller.open_store",
+            side_effect=controller.VersionDeclined("no"),
+        ):
+            rc, App, Store, err = self.run_main()
+        self.assertEqual(rc, app.EXIT_ERROR)
+        err.assert_not_called()
+        App.assert_not_called()
+
     def test_corrupt_config_exits_with_an_error(self):
         Path(self.cfg_path).write_text("{not json")
         rc, App, Store, err = self.run_main()

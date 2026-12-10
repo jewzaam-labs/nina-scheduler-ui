@@ -277,6 +277,10 @@ class AppController:
             self.main.set_status("settings applied; pick a profile")
 
 
+class VersionDeclined(RuntimeError):
+    """The user chose not to use a scheduler database of an unverified version."""
+
+
 def open_store(cfg, *, dryrun=False):
     """The scheduler store named in the config. A schema version the developers have
     not verified, with all the structure the app needs, is used only if the user
@@ -291,7 +295,7 @@ def open_store(cfg, *, dryrun=False):
             "tested.\n\nUse it? If you choose No the app does not open it."
         )
         if not _ask_yes_no("New scheduler database version", text):
-            raise RuntimeError(f"schema version {e.version} not accepted") from e
+            raise VersionDeclined(f"schema version {e.version} not accepted") from e
         cfg.accept_version(e.version)
         return st.Store(cfg["scheduler_db"], settings=cfg, dryrun=dryrun)
 

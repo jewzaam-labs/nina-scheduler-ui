@@ -72,6 +72,9 @@ def main(argv=None):
 
     try:
         cfg, store = open_store(a)
+    except controller.VersionDeclined as e:  # the user's own answer, no error box
+        logger.info("%s", e)
+        return EXIT_ERROR
     except (OSError, RuntimeError, ValueError) as e:
         logger.error("cannot start: %s", e)
         controller.report_error(
