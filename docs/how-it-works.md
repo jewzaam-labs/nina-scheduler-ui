@@ -46,9 +46,13 @@ Hours are `desired * exposure / 3600`, using the template's default exposure whe
 
 ## Filter order
 
-The plugin works through a target's exposure plans in the order they were created (plan Id; `Target.OrderExposurePlans` in the plugin source). With a project's filter switch frequency at 0 it takes the first plan that is not finished, so that order is the filter priority. The order of the templates has no effect by itself.
+By default the plugin works through a target's exposure plans in the order they were created. With a project's filter switch frequency at 0 it takes the first plan that is not finished, so that order is the filter priority. The order of the templates has no effect by itself.
 
-The app creates new plans in template order, whatever order the counts were typed in. A plan added to a target later still comes after the plans the target already has. Neither the plugin nor the app can reorder existing plans.
+This was checked with the plugin's own planner (plugin 5.9.6.1, plan preview): a target whose `LeXtr` plan was created before its `UVIR` plan got `LeXtr` first, although `UVIR` is the earlier template and was not rejected. In the plugin's source the sort by plan Id is `Target.OrderExposurePlans`.
+
+The app creates new plans in template order, whatever order the counts were typed in. A plan added to a target later still comes after the plans the target already has; the app does not reorder existing plans.
+
+The plugin has two ways to get a different order, neither of which the app touches: a target's **Override Exposure Order** (an explicit repeating sequence of exposures and dithers, set per target in the plugin) and a project's **Smart Exposure Order** (the filter with the best moon avoidance score goes first).
 
 ## Safety
 
