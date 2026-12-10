@@ -6,14 +6,17 @@ from tkinter import ttk
 
 from nina_scheduler_ui import dpi
 from nina_scheduler_ui import templates as tp
-from nina_scheduler_ui.widgets import EDITED_BG, FONT_BOLD
+from nina_scheduler_ui.widgets import EDITED_BG, FONT_BOLD, GREY
 
-ERROR_BG, BORDER = "#f4b6b6", "#adadad"
+ERROR_BG, BORDER, DELETED_BG = "#f4b6b6", "#adadad", "#c9c9c9"
 HELP = (
     "One column per template, in the order they were created. Tab moves across "
-    "the templates, Enter moves down. Nothing is written until Save."
+    "the templates, Enter moves down, Shift + mouse wheel scrolls sideways. "
+    "Nothing is written until Save."
 )
 CELL_WIDTH = 11  # characters
+ROW_HEIGHT = 29  # pixels at 100 %; the same in the names column and the table
+USAGE = (("plans", "Exposure plans using it"), ("with_frames", "  with frames taken"))
 
 
 class TemplatesWindow:
@@ -26,6 +29,7 @@ class TemplatesWindow:
         self._dpi_scale = dpi_scale
         self._utest = _utest
         self.cells = {}  # (template index, field key) -> (frame, variable, widget)
+        self.delete_buttons = []  # one per template
         self.copy_dialog = None
         self.top = tk.Toplevel(parent)
         self.top.title("Exposure templates")
@@ -34,8 +38,7 @@ class TemplatesWindow:
         self._build_bar()
         self.status = ttk.Label(self.top, anchor="w")
         self.status.pack(side="bottom", fill="x", padx=8, pady=(0, 6))
-        self.table = tk.Frame(self.top)
-        self.table.pack(fill="both", expand=True, padx=8, pady=(0, 6))
+        self._build_body()
         known = [i for i, _, _ in profiles]
         self.load(profile_id if profile_id in known else known[0])
         if not _utest:
@@ -68,6 +71,27 @@ class TemplatesWindow:
         self.legend = tk.Label(bar, text="", width=16)
         self.legend.pack(side="right", padx=8)
 
+    def _build_body(self):
+        """The setting names stay put on the left; the templates scroll sideways
+        in a canvas when they are wider than the window. The scrollbar always has
+        its place, so narrowing the window cannot push it out of sight."""
+        body = tk.Frame(self.top)
+        body.pack(fill="both", expand=True, padx=8, pady=(0, 6))
+        body.columnconfigure(1, weight=1)
+        self.names = tk.Frame(body)
+        self.names.grid(row=0, column=0, sticky="nw")
+        self.canvas = tk.Canvas(body, highlightthickness=0)
+        self.canvas.grid(row=0, column=1, sticky="nsew")
+        self.table = tk.Frame(self.canvas)
+        self.canvas.create_window((0, 0), window=self.table, anchor="nw")
+        self.hbar = ttk.Scrollbar(body, orient="horizontal", command=self.canvas.xview)
+        self.hbar.grid(row=1, column=1, sticky="ew")
+        self.canvas.config(xscrollcommand=self.hbar.set)
+        self.top.bind("<Shift-MouseWheel>", self._wheel)
+
+    def _wheel(self, event):
+        self.canvas.xview_scroll(-1 if event.delta > 0 else 1, "units")
+
     def _label_of(self, profile_id):
         return next(n for i, n, _ in self._profiles if i == profile_id)
 
@@ -81,36 +105,68 @@ class TemplatesWindow:
         self._render()
 
     def _render(self):
-        """Rebuild the grid from the staged edits."""
-        for child in self.table.winfo_children():
-            child.destroy()
-        self.cells = {}
-        count = len(self.edits.rows)
-        if not count:
+        """Rebuild the names column and the table from the staged edits."""
+        for frame in (self.names, self.table):
+            for child in frame.winfo_children():
+                child.destroy()
+        self.cells, self.delete_buttons = {}, []
+        if self.edits.rows:
+            self._render_templates(range(len(self.edits.rows)))
+        else:
             text = "This profile has no exposure templates yet."
-            ttk.Label(self.table, text=text).grid(row=0, column=0, sticky="w")
+            ttk.Label(self.names, text=text).grid(row=0, column=0, sticky="w")
+        self._fit()
+        self.sync_buttons()
+
+    def _render_templates(self, columns):
         row = 0
         for field in tp.FIELDS:
             if field.key in tp.HEADINGS:
-                head = ttk.Label(
-                    self.table, text=tp.HEADINGS[field.key], font=FONT_BOLD
-                )
-                head.grid(row=row, column=0, sticky="w", pady=(self._s(8), 0))
+                self._name(row, tp.HEADINGS[field.key], font=FONT_BOLD)
                 row += 1
-            if count:
-                label = ttk.Label(self.table, text=field.label)
-                label.grid(row=row, column=0, sticky="w", padx=(0, self._s(10)))
-            for i in range(count):
+            self._name(row, field.label)
+            for i in columns:
                 self._build_cell(row, i, field)
+                self._paint(i, field.key)
             row += 1
-        for i in range(count):
-            for key in tp.COLUMNS:
-                self._paint(i, key)
-        self.sync_buttons()
+        row = self._render_usage(row, columns)
+        for i in columns:
+            self._build_delete(row, i)
+        for r in range(row + 1):  # equal heights keep names and cells in line
+            self.names.rowconfigure(r, minsize=self._s(ROW_HEIGHT))
+            self.table.rowconfigure(r, minsize=self._s(ROW_HEIGHT))
+
+    def _render_usage(self, row, columns):
+        """Read-only rows: how many exposure plans use each template."""
+        for key, label in USAGE:
+            self._name(row, label, foreground=GREY)
+            for i in columns:
+                value = "" if self.edits.is_new(i) else self.edits.rows[i][key]
+                ttk.Label(self.table, text=value, foreground=GREY).grid(
+                    row=row, column=i, sticky="e", padx=4
+                )
+            row += 1
+        return row
+
+    def _name(self, row, text, **look):
+        ttk.Label(self.names, text=text, **look).grid(
+            row=row, column=0, sticky="w", padx=(0, self._s(10))
+        )
+
+    def _fit(self):
+        """Size the canvas to the table, but never wider than the screen allows."""
+        self.top.update_idletasks()
+        width, height = self.table.winfo_reqwidth(), self.table.winfo_reqheight()
+        room = self.top.winfo_screenwidth() - self.names.winfo_reqwidth() - self._s(80)
+        self.canvas.config(
+            scrollregion=(0, 0, width, height),
+            width=max(min(width, room), 1),
+            height=max(height, 1),
+        )
 
     def _build_cell(self, row, i, field):
         frame = tk.Frame(self.table, padx=2, pady=2)
-        frame.grid(row=row, column=i + 1, sticky="ew")
+        frame.grid(row=row, column=i, sticky="ew")
         var = tk.StringVar(value=self.edits.text[i][field.key])
         if field.key == "filtername":  # free text when NINA's filter list is unknown
             w = ttk.Combobox(
@@ -136,20 +192,43 @@ class TemplatesWindow:
                 relief="flat",
                 highlightthickness=1,
                 highlightbackground=BORDER,
+                disabledbackground=DELETED_BG,
             )
         if field.kind == "bool":
             w.pack()
         else:
             w.pack(fill="x")
+        if i in self.edits.deleted:
+            w.config(state="disabled")
         w.bind("<Return>", lambda e: self._focus_below(i, field.key))
+        w.bind("<FocusIn>", lambda e: self._see(i))
         var.trace_add("write", lambda *a: self._edited(i, field.key))
         self.cells[i, field.key] = (frame, var, w)
+
+    def _build_delete(self, row, i):
+        text = "Undo delete" if i in self.edits.deleted else "Delete"
+        button = ttk.Button(
+            self.table, text=text, command=lambda: self.toggle_delete(i)
+        )
+        button.grid(row=row, column=i, padx=2, pady=(self._s(4), 0), sticky="ew")
+        self.delete_buttons.append(button)
 
     def _focus_below(self, i, key):
         """Enter: the same template's next field (the first one after the last)."""
         at = tp.COLUMNS.index(key)
         self.cells[i, tp.COLUMNS[(at + 1) % len(tp.COLUMNS)]][2].focus_set()
         return "break"
+
+    def _see(self, i):
+        """Scroll sideways until template i is in view."""
+        frame = self.cells[i, "name"][0]
+        left, width = frame.winfo_x(), frame.winfo_width()
+        total, view = self.table.winfo_reqwidth(), self.canvas.winfo_width()
+        start = self.canvas.canvasx(0)
+        if left < start:
+            self.canvas.xview_moveto(left / total)
+        elif left + width > start + view:
+            self.canvas.xview_moveto((left + width - view) / total)
 
     # ---- editing -----------------------------------------------------------
     def _edited(self, i, key):
@@ -160,8 +239,11 @@ class TemplatesWindow:
         self.sync_buttons()
 
     def _paint(self, i, key):
-        """Red behind a cell that cannot be saved, yellow behind an unsaved one."""
-        if self.edits.error(i, key):
+        """Grey behind a template to be deleted, red behind a cell that cannot be
+        saved, yellow behind an unsaved one."""
+        if i in self.edits.deleted:
+            colour = DELETED_BG
+        elif self.edits.error(i, key):
             colour = ERROR_BG
         elif self.edits.changed(i, key):
             colour = EDITED_BG
@@ -187,6 +269,29 @@ class TemplatesWindow:
         self._note = text
         self.sync_buttons()
 
+    def toggle_delete(self, i):
+        """Stage template i for deletion, or take that back."""
+        row = self.edits.rows[i]
+        name = self.edits.text[i]["name"] or "the new template"
+        if row.get("with_frames"):
+            self.note(
+                f"'{name}' cannot be deleted: {row['with_frames']} of its exposure "
+                "plans have frames taken."
+            )
+            return
+        staged = i not in self.edits.deleted and not self.edits.is_new(i)
+        self.edits.delete(i)
+        self._render()
+        if staged and row.get("plans"):
+            self.note(
+                f"'{name}' and the {row['plans']} exposure plans that use it (no "
+                "frames taken) are deleted on Save."
+            )
+        elif staged:
+            self.note(f"'{name}' is deleted on Save.")
+        else:
+            self.note(HELP)
+
     # ---- actions -----------------------------------------------------------
     def _discard_ok(self, question):
         return not self.edits.pending or self._controller.confirm(
@@ -211,7 +316,11 @@ class TemplatesWindow:
     def save(self):
         updates, new = self.edits.changes()  # Save is disabled while a cell is in error
         written = self._controller.save_templates(
-            parent=self.top, profile_id=self.profile_id, updates=updates, new=new
+            parent=self.top,
+            profile_id=self.profile_id,
+            updates=updates,
+            new=new,
+            delete=self.edits.deletions(),
         )
         if written is None:
             return

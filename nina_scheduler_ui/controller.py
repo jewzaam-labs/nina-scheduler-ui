@@ -240,11 +240,11 @@ class AppController:
         store = self.model.store
         return store.templates(profile_id), store.wheel_filters(profile_id)
 
-    def save_templates(self, *, parent, profile_id, updates, new):
+    def save_templates(self, *, parent, profile_id, updates, new, delete=()):
         """Write the template changes; a line for the status bar, or None (and a
         message) when nothing was written."""
         try:
-            written = self.model.store.save_templates(profile_id, updates, new)
+            written = self.model.store.save_templates(profile_id, updates, new, delete)
         except Exception as e:
             messagebox.showerror("Save failed, nothing written", str(e), parent=parent)
             return None
@@ -254,7 +254,10 @@ class AppController:
             self.main.refresh()
         if self.dryrun:
             return f"dry run, nothing written ({len(written)} changes)"
-        return f"saved: {len(updates)} templates changed, {len(new)} added"
+        return (
+            f"saved: {len(updates)} templates changed, {len(new)} added, "
+            f"{len(delete)} deleted"
+        )
 
     def confirm(self, title, text, *, parent):
         return messagebox.askyesno(title, text, parent=parent)

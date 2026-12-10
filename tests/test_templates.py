@@ -176,6 +176,34 @@ class EditsTests(DbCase):
         self.assertEqual(e.stage_copy(theirs, ["Moon avoidance"], False), (0, 0))
         self.assertFalse(e.pending)
 
+    def test_a_delete_is_staged_and_can_be_taken_back(self):
+        e = self.edits()
+        e.set(0, "gain", "120")  # an edit on a template that is then deleted
+        e.delete(0)
+        self.assertTrue(e.pending)
+        self.assertEqual((e.changes(), e.deletions()), (({}, []), [10]))
+        e.set(1, "name", "L")  # the name of a deleted template is free
+        self.assertEqual(e.errors(), [])
+        e.set(1, "name", "H")
+        e.delete(0)
+        self.assertEqual((e.changes(), e.deletions()), (({10: {"gain": 120}}, []), []))
+
+    def test_a_bad_value_in_a_template_to_be_deleted_does_not_block_saving(self):
+        e = self.edits()
+        e.set(0, "moonavoidancewidth", "99")
+        self.assertEqual(len(e.errors()), 1)
+        e.delete(0)
+        self.assertEqual(e.errors(), [])
+        self.assertFalse(e.changed(0, "moonavoidancewidth"))
+
+    def test_deleting_a_template_that_was_never_saved_just_drops_it(self):
+        e = self.edits()
+        new = e.add({"name": "X", "filtername": "L"})
+        e.delete(1)
+        e.delete(new)
+        self.assertEqual(len(e.rows), 2)
+        self.assertEqual((e.changes(), e.deletions()), (({}, []), [11]))
+
 
 class StoreTests(DbCase):
     def changed_by(self, action):
@@ -230,6 +258,54 @@ class StoreTests(DbCase):
         def action():
             with self.assertRaises(ValueError):
                 self.s.save_templates("P", {2: {"gain": 5}, 10: {"gain": 5}}, [])
+
+        self.assertEqual(self.changed_by(action), ({}, None))
+
+    def test_templates_say_how_many_plans_use_them(self):
+        used = [
+            (t["name"], t["plans"], t["with_frames"]) for t in self.s.templates("P")
+        ]
+        self.assertEqual(used, [("L", 1, 1), ("R", 0, 0), ("S", 0, 0)])
+
+    def test_deleting_an_unused_template_removes_that_row_only(self):
+        changed, _ = self.changed_by(lambda: self.s.save_templates("Q", {}, [], [11]))
+        self.assertEqual(list(changed), [("exposuretemplate", 11)])
+        self.assertEqual(
+            {new for _, new in changed["exposuretemplate", 11].values()}, {None}
+        )
+
+    def test_deleting_takes_the_empty_plans_and_the_order_rows_of_their_targets(self):
+        self.s.conn.executescript("""
+            create table overrideexposureorderitem (Id integer primary key,
+              targetid integer, "order" integer, action integer, referenceIdx integer);
+            insert into overrideexposureorderitem values (1,1,1,0,0), (2,3,1,0,0);
+            insert into exposureplan (Id, profileId, exposure, desired, acquired,
+              accepted, targetid, exposureTemplateId) values (5,'P',-1,30,0,0,1,2);
+            """)
+        self.s.conn.commit()
+        changed, _ = self.changed_by(lambda: self.s.save_templates("P", {}, [], [2]))
+        self.assertEqual(
+            sorted(changed),
+            [
+                ("exposureplan", 5),  # the plan that used the template, no frames
+                ("exposuretemplate", 2),
+                ("overrideexposureorderitem", 1),  # target 1 only, not target 3
+            ],
+        )
+        removed = {new for cells in changed.values() for _, new in cells.values()}
+        self.assertEqual(removed, {None})
+
+    def test_a_template_whose_plans_have_frames_is_not_deleted(self):
+        def action():
+            with self.assertRaisesRegex(ValueError, "have frames"):
+                self.s.save_templates("P", {}, [], [3, 1])  # 3 is unused, 1 is not
+
+        self.assertEqual(self.changed_by(action), ({}, None))
+
+    def test_another_profiles_template_cannot_be_deleted(self):
+        def action():
+            with self.assertRaises(ValueError):
+                self.s.save_templates("P", {}, [], [10])
 
         self.assertEqual(self.changed_by(action), ({}, None))
 
