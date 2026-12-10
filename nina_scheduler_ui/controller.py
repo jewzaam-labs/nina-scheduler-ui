@@ -246,8 +246,12 @@ class AppController:
         try:
             written = self.model.store.save_templates(profile_id, updates, new, delete)
         except Exception as e:
+            logger.exception("saving exposure templates failed, nothing written")
             messagebox.showerror("Save failed, nothing written", str(e), parent=parent)
             return None
+        if not self.dryrun:  # a dry run has logged its own line
+            for line in written:
+                logger.info("exposure template %s", line)
         self.main.reset_form()  # names and exposure lengths may have changed
         self.model.reload()
         if self.model.profile_id is not None:
