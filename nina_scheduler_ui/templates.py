@@ -31,10 +31,10 @@ FIELDS = (
     Field(
         "defaultexposure", "Default exposure (s)", "float", 0, 32767, group="Exposure"
     ),
-    Field("gain", "Gain", "blank", group="Camera", hint="(Camera)"),
-    Field("offset", "Offset", "blank", group="Camera", hint="(Camera)"),
+    Field("gain", "Gain", "blank", group="Camera", hint="(camera)"),
+    Field("offset", "Offset", "blank", group="Camera", hint="(camera)"),
     Field("bin", "Binning", "choice", choices=BINNING, first=1, group="Camera"),
-    Field("readoutmode", "Readout mode", "blank", group="Camera", hint="(Camera)"),
+    Field("readoutmode", "Readout mode", "blank", group="Camera", hint="(camera)"),
     Field(
         "twilightlevel",
         "Acceptable twilight",
@@ -48,7 +48,7 @@ FIELDS = (
         "Dither after every",
         "blank",
         group="Dither",
-        hint="(Project)",
+        hint="(project)",
     ),
     Field(
         "maximumhumidity",
