@@ -327,10 +327,13 @@ class TemplateEdits:
     def stage_copy(self, theirs, groups, add_missing):
         """Stage a copy from another profile's templates (see copy_plan).
         Returns (number of values changed, number of templates added)."""
-        names = [t["name"].strip() for t in self.text]
+        # a template staged for deletion is not there any more as far as the copy
+        # is concerned: theirs of the same name is added, not written into it
+        live = [i for i in range(len(self.text)) if i not in self.deleted]
+        names = [self.text[i]["name"].strip() for i in live]
         updates, new = copy_plan(names, theirs, groups, add_missing)
         count = 0
-        for i, cells in updates.items():
+        for i, cells in ((live[k], cells) for k, cells in updates.items()):
             for key, value in cells.items():
                 text = show(BY_KEY[key], value)
                 count += text != self.text[i][key]

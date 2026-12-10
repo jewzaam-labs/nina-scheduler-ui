@@ -179,6 +179,17 @@ class EditsTests(DbCase):
         self.assertEqual(e.stage_copy(theirs, ["Moon avoidance"], False), (0, 0))
         self.assertFalse(e.pending)
 
+    def test_copying_ignores_a_template_staged_for_deletion(self):
+        theirs = self.s.templates("Q")
+        theirs[0]["moonavoidancewidth"] = 7  # their L differs from ours
+        e = self.edits()
+        e.delete(0)  # our L goes
+        self.assertEqual(e.stage_copy(theirs, ["Moon avoidance"], True), (0, 1))
+        updates, new = e.changes()
+        self.assertEqual((updates, e.deletions()), ({}, [10]))
+        self.assertEqual([t["name"] for t in new], ["L"])  # theirs comes in as new
+        self.assertEqual(new[0]["moonavoidancewidth"], 7)
+
     def test_a_delete_is_staged_and_can_be_taken_back(self):
         e = self.edits()
         e.set(0, "gain", "120")  # an edit on a template that is then deleted
