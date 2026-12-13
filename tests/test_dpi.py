@@ -48,6 +48,14 @@ class ScaleTests(unittest.TestCase):
             self.assertEqual(dpi.apply_dpi_scaling(mock_root()), 2.0)
             self.assertEqual(dpi.apply_dpi_scaling(mock_root(), override=1.25), 1.25)
 
+    def test_an_unusable_scale_is_ignored(self):
+        for bad in ("abc", "0", "-1"):
+            with mock.patch.dict("os.environ", {dpi.ENV_VAR: bad}):
+                root = mock_root()
+                dpi.apply_dpi_scaling(root)  # falls back to detection, no error
+        root = mock_root()
+        self.assertNotEqual(dpi.apply_dpi_scaling(root, override=0), 0)
+
     @mock.patch("sys.platform", "win32")
     def test_no_change_at_100_percent(self):
         root = mock_root()

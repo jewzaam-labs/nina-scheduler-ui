@@ -127,14 +127,22 @@ class AppController:
         try:
             written = self.model.save()
         except Exception as e:
+            logger.exception("saving failed, nothing written")
             messagebox.showerror("Save failed, nothing written", str(e))
             return
+        self._log_written("saved", written)
         self.main.reset_form()
         self.main.refresh()
         if self.dryrun:
             self.main.set_status(f"dry run, nothing written ({len(written)} changes)")
         else:
             self.main.set_status(f"saved {len(written)} changes")
+
+    def _log_written(self, what, lines):
+        """Record what a write changed; a dry run has logged its own line."""
+        if not self.dryrun:
+            for line in lines:
+                logger.info("%s %s", what, line)
 
     # ---- NINA sync -------------------------------------------------------
     def _nina_profile(self):
@@ -184,12 +192,14 @@ class AppController:
         """Apply the ticked changes; False (and a message) when nothing was written."""
         m = self.model
         try:
-            m.store.apply_sync(
+            written = m.store.apply_sync(
                 m.profile_id, create=create, update=update, deactivate=deactivate
             )
         except Exception as e:
+            logger.exception("sync failed, nothing written")
             messagebox.showerror("Sync failed, nothing written", str(e), parent=parent)
             return False
+        self._log_written("synced", written)
         self.main.reset_form()
         m.reload()
         self.main.refresh()
@@ -209,10 +219,13 @@ class AppController:
         ):
             return None
         try:
-            return store.backfill_guids()
+            filled = store.backfill_guids()
         except Exception as e:
+            logger.exception("filling guids failed, nothing written")
             messagebox.showerror("Failed, nothing written", str(e), parent=parent)
             return None
+        self._log_written("filled", [f"{filled} missing guids"])
+        return filled
 
     # ---- exposure templates ----------------------------------------------
     def open_templates(self):
@@ -249,9 +262,7 @@ class AppController:
             logger.exception("saving exposure templates failed, nothing written")
             messagebox.showerror("Save failed, nothing written", str(e), parent=parent)
             return None
-        if not self.dryrun:  # a dry run has logged its own line
-            for line in written:
-                logger.info("exposure template %s", line)
+        self._log_written("exposure template", written)
         self.main.reset_form()  # names and exposure lengths may have changed
         self.model.reload()
         if self.model.profile_id is not None:

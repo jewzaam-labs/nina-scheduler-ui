@@ -5,7 +5,7 @@ The app edits two things in the NINA Target Scheduler plugin's database: how man
 ## Before you start
 
 - NINA does not need to be stopped. The app keeps the database open, so do not run another tool that rewrites the same file while you have unsaved edits.
-- The database must have one project per target, with dither set on the exposure templates. Targets split over several projects show up as separate rows.
+- The database must have one project per target, with dither set on the exposure templates. Targets with the same name in several projects show up as one row whose counts cannot be saved.
 - Only schema `user_version` 23 is verified. For a newer version the app checks that every table and column it needs is there and asks whether to use it; see [Schema version](#schema-version).
 - To try it safely, start with `--dryrun`: everything works, nothing is written, and each write is logged as `[DRYRUN] Would ...`.
 

@@ -49,13 +49,24 @@ def detect_scale_factor(root):
     return _screen_factor(root)
 
 
+def _number(text):
+    """The scale in an environment variable; 0 (not usable) when it is not a number."""
+    try:
+        return float(text)
+    except ValueError:
+        return 0.0
+
+
 def apply_dpi_scaling(root, *, override=None):
     """Make Tk fonts follow the display scale; returns the factor for pixel sizes.
 
     override (--scale, else the environment variable) is absolute: 1.5 means
     150 % whatever the display says."""
     if override is None and os.environ.get(ENV_VAR):
-        override = float(os.environ[ENV_VAR])
+        override = _number(os.environ[ENV_VAR])
+    if override is not None and not override > 0:
+        logger.warning("ignoring the display scale %r: not a number above 0", override)
+        override = None
     if override is not None:
         root.tk.call("tk", "scaling", BASE_DPI / 72 * override)
         return override
