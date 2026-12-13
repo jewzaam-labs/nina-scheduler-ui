@@ -142,6 +142,7 @@ class ConfigTests(unittest.TestCase):
             ("[1]", "top level"),
             ('{"scheduler_db": 3}', "scheduler_db"),
             ('{"profiles": []}', "profiles"),
+            ('{"accepted_schema_versions": [[23]]}', "accepted_schema_versions"),
         ):
             Path(self.path).write_text(text)
             with self.assertRaises(ValueError) as e:

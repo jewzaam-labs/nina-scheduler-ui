@@ -60,6 +60,26 @@ def load_state(path):
     return saved if isinstance(saved, dict) else {}
 
 
+TYPES = (
+    ("scheduler_db", str),
+    ("nina_profiles_dir", str),
+    ("profiles", dict),
+    ("accepted_schema_versions", list),
+)
+
+
+def _problem(data):
+    """What makes a loaded config unusable, or None."""
+    if not isinstance(data, dict):
+        return "the top level must be an object"
+    for key, kind in TYPES:
+        if not isinstance(data.get(key, DEFAULTS[key]), kind):
+            return f"'{key}' must be {kind.__name__}"
+    if not all(isinstance(v, int) for v in data.get("accepted_schema_versions", [])):
+        return "'accepted_schema_versions' must hold whole numbers"
+    return None
+
+
 class AppConfig:
     def __init__(self, data=None, *, path=None, dryrun=False):
         self.path = path
@@ -81,21 +101,7 @@ class AppConfig:
             return cfg
         except (OSError, ValueError) as e:
             raise ValueError(f"cannot read {path}: {e}") from e
-        problem = (
-            not isinstance(data, dict) and "the top level must be an object"
-        ) or next(
-            (
-                f"'{k}' must be {t.__name__}"
-                for k, t in (
-                    ("scheduler_db", str),
-                    ("nina_profiles_dir", str),
-                    ("profiles", dict),
-                    ("accepted_schema_versions", list),
-                )
-                if not isinstance(data.get(k, DEFAULTS[k]), t)
-            ),
-            None,
-        )
+        problem = _problem(data)
         if problem:
             raise ValueError(f"{path}: {problem}")
         return cls(
