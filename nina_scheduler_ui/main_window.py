@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from nina_scheduler_ui import dpi
+from nina_scheduler_ui.templates import MAX_INT
 from nina_scheduler_ui.widgets import (
     CHECKED,
     EDITED_BG,
@@ -37,6 +38,14 @@ FORM_HEADS = (
     (6, "Remaining"),
 )
 DEFAULT_GEOMETRY = "1100x800"
+# Rows are identified by target name, but Tk has no empty item id: a target
+# without a name gets this id (a private-use character no name will contain).
+NO_NAME_ID, NO_NAME_TEXT = "\uf8ff", "(no name)"
+
+
+def _name_of(iid):
+    """The target name behind a list row."""
+    return "" if iid == NO_NAME_ID else iid
 
 
 class MainWindow:
@@ -203,11 +212,11 @@ class MainWindow:
         self.tree.insert(
             "",
             "end",
-            iid=r["name"],
+            iid=r["name"] or NO_NAME_ID,
             tags=self._tags(ch, inactive, t, position),
             values=[
                 UNCHECKED if inactive else CHECKED,
-                r["name"],
+                r["name"] or NO_NAME_TEXT,
                 r["priority"],
                 t["done"],
                 f"{t['hours']:.1f}" if t["want"] else "",
@@ -252,13 +261,13 @@ class MainWindow:
         return None
 
     def toggle_active(self):
-        self._model.toggle(self.tree.selection())
+        self._model.toggle([_name_of(i) for i in self.tree.selection()])
         self.refresh()
 
     # ---- detail form -----------------------------------------------------
     def show_detail(self):
         m = self._model
-        sel = self.tree.selection()
+        sel = [_name_of(i) for i in self.tree.selection()]
         if not sel or sel[0] not in {r["name"] for r in m.rows}:
             self.box.config(text="Selected target (select one above)")
             for w in self.form.winfo_children():
@@ -266,7 +275,7 @@ class MainWindow:
             self.form_key, self.fw = None, {}
             return
         r = m.row(sel[0])
-        self.box.config(text=f"Selected target: {r['name']}")
+        self.box.config(text=f"Selected target: {r['name'] or NO_NAME_TEXT}")
         fl = m.shown_filters(r)
         key = (r["name"], tuple(fl))
         if key != self.form_key:  # rebuild only when the target changes
@@ -361,7 +370,9 @@ class MainWindow:
         if self.busy or self.form_key is None:
             return
         text = var.get().strip()
-        if not text.isdigit():  # blank/invalid while typing; restored on focus-out
+        # blank/invalid while typing is restored on focus-out; so is a count the
+        # plugin's 32-bit integer cannot hold
+        if not (text.isascii() and text.isdigit()) or int(text) > MAX_INT:
             return
         try:
             self._model.put(self.form_key[0], fn, int(text))

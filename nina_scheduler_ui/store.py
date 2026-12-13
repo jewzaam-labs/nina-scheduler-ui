@@ -250,14 +250,15 @@ class Store:
                 )
         return [r for r in out.values() if show_hidden or not r["hidden"]]
 
-    def _target_ids(self, profile_id, match):
-        """Ids of the profile's targets (any project state) whose name satisfies
-        match(name)."""
+    def _target_ids(self, profile_id, match, *, listed=False):
+        """Ids of the profile's targets whose name satisfies match(name): in any
+        project, or with `listed` only in the draft/active projects the UI shows."""
+        states = f" and p.state in ({STATES_SQL})" if listed else ""
         return [
             r[0]
             for r in self.conn.execute(
                 "select t.id, t.name from target t "
-                "join project p on p.id=t.projectid where p.profileid=?",
+                f"join project p on p.id=t.projectid where p.profileid=?{states}",
                 (profile_id,),
             )
             if match(r[1])
@@ -330,7 +331,9 @@ class Store:
         # (plan Id), so new plans follow the template order, not the typing order.
         order = {name: i for i, name in enumerate(self.filters(profile_id))}
         for name, ch in changes.items():
-            ids = self._target_ids(profile_id, lambda n: n == name)
+            # only what the list shows: a same-named target in an inactive or
+            # closed project is not this one
+            ids = self._target_ids(profile_id, lambda n: n == name, listed=True)
             if not ids:
                 raise ValueError(f"target '{name}' not found in profile")
             if "hidden" in ch:
@@ -352,6 +355,8 @@ class Store:
         c = self.conn
         if count < 0:
             raise ValueError(f"{name}/{fname}: negative count")
+        if count > templates.MAX_INT:  # the plugin reads it into a 32-bit integer
+            raise ValueError(f"{name}/{fname}: count above {templates.MAX_INT}")
         tid, tpl_id = self.plan_target(profile_id, name, fname)
         ep = c.execute(
             "select id, desired from exposureplan "
@@ -516,8 +521,11 @@ class Store:
         c, log, now = self.conn, [], int(time.time())
         for t in create:
             base, panel = split_panel(t["name"])
+            # a draft/active project only: a target added to an inactive or
+            # closed one would never be scheduled or listed
             p = c.execute(
-                "select id from project where profileid=? and name=?",
+                "select id from project where profileid=? and name=? "
+                f"and state in ({STATES_SQL}) order by id",
                 (profile_id, base),
             ).fetchone()
             if p is None:
@@ -554,7 +562,12 @@ class Store:
         for name in deactivate:
             c.executemany(
                 "update target set active=0 where id=?",
-                [(i,) for i in self._target_ids(profile_id, lambda n: n == name)],
+                [
+                    (i,)
+                    for i in self._target_ids(
+                        profile_id, lambda n: n == name, listed=True
+                    )
+                ],
             )
             log.append(f"inactive {name}")
         return log

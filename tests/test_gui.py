@@ -182,6 +182,47 @@ class MainWindowTests(GuiCase):
         self.assertEqual(self.m.legend.cget("text"), "")
         self.assertIn("saved 1 changes", self.m.status.cget("text"))
 
+    def test_a_target_without_a_name_does_not_empty_the_list(self):
+        con = sqlite3.connect(self.db)
+        con.execute(
+            "insert into target (Id,name,active,projectid,ra,dec,rotation,guid) "
+            "values (7,'',1,2,1,2,0,'t7')"
+        )
+        con.commit()
+        con.close()
+        self.open_profile()
+        self.assertEqual(len(self.m.tree.get_children()), 3)  # M1, M2 and the blank
+        blank = next(i for i in self.m.tree.get_children() if i not in ("M1", "M2"))
+        self.assertEqual(self.m.tree.set(blank, "name"), "(no name)")
+        self.select(blank)
+        self.m.toggle_active()
+        self.c.save()
+        self.assertEqual(self.q("select active from target where Id=7"), [(0,)])
+        self.assertEqual(self.q("select sum(active) from target where Id<7"), [(2,)])
+
+    def test_a_count_too_big_for_the_plugin_is_not_staged(self):
+        self.open_profile()
+        self.select("M1")
+        for text in ("2147483648", "\u0663"):  # past a 32-bit integer; not 0-9
+            self.m.fw["L"]["var"].set(text)
+            self.assertEqual(self.c.model.pending, {})
+
+    def test_saves_and_failures_reach_the_log(self):
+        self.open_profile()
+        self.select("M1")
+        self.m.fw["L"]["var"].set("150")
+        with self.assertLogs("nina_scheduler_ui.controller", "INFO") as logs:
+            self.c.save()
+        self.assertIn("M1/L: 100 -> 150", " ".join(logs.output))
+        self.m.fw["L"]["var"].set("160")
+        store = self.c.model.store
+        with (
+            mock.patch.object(store, "apply", side_effect=OSError("disk")),
+            self.assertLogs("nina_scheduler_ui.controller", "ERROR") as logs,
+        ):
+            self.c.save()
+        self.assertIn("Traceback", logs.output[0])
+
     def test_discard_and_blank_text(self):
         self.open_profile()
         self.select("M1")

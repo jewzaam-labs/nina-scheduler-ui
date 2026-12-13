@@ -27,12 +27,11 @@ def parse_target(path):
         t = json.load(f)["Target"]
     c = t["InputCoordinates"]
     ra = float(c["RAHours"]) + float(c["RAMinutes"]) / 60 + float(c["RASeconds"]) / 3600
-    dec = (
-        abs(float(c["DecDegrees"]))
-        + abs(float(c["DecMinutes"])) / 60
-        + abs(float(c["DecSeconds"])) / 3600
-    )
-    if c.get("NegativeDec"):
+    parts = [float(c[k]) for k in ("DecDegrees", "DecMinutes", "DecSeconds")]
+    dec = abs(parts[0]) + abs(parts[1]) / 60 + abs(parts[2]) / 3600
+    # NINA writes the sign in NegativeDec; a file without it still has it on the
+    # numbers, and losing it would move the target to the other hemisphere
+    if c.get("NegativeDec") or min(parts) < 0:
         dec = -dec
     return {
         "name": clean_name(t["TargetName"]),

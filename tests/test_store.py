@@ -63,6 +63,23 @@ class T(unittest.TestCase):
         self.s.apply("P", {"M1": {"hidden": False}})
         self.assertEqual(len(self.s.rows("P")), 1)
 
+    def test_hiding_leaves_a_same_named_target_in_a_closed_project_alone(self):
+        self.s.conn.execute(
+            "insert into target (Id,name,active,projectid) values (9,'M1',1,3)"
+        )  # project 3 is closed: its targets are not listed
+        self.s.conn.commit()
+        before = snapshot(self.path)
+        self.s.apply("P", {"M1": {"hidden": True}})
+        changed = diff(before, snapshot(self.path))
+        changed.pop(("db_changes", 1))
+        self.assertEqual(changed, {("target", 1): {"active": (1, 0)}})
+
+    def test_a_count_the_plugin_cannot_hold_is_refused(self):
+        before = snapshot(self.path)
+        with self.assertRaises(ValueError):
+            self.s.apply("P", {"M1": {"counts": {"L": 2**31}}})
+        self.assertEqual(diff(before, snapshot(self.path)), {})
+
     def test_counts_update_and_insert(self):
         self.s.apply("P", {"M1": {"counts": {"L": 120, "S": 30}}})
         self.assertEqual(
@@ -246,6 +263,22 @@ class SyncTests(unittest.TestCase):
             self.q("select count(*) from target where name='Mosaic Panel 1'"), [(1,)]
         )
 
+    def test_a_new_target_does_not_go_into_a_closed_project_of_that_name(self):
+        before = snapshot(self.path)
+        self.s.apply_sync(
+            "P", create=[{"name": "M2+LRGB", "ra": 1, "dec": 2, "rotation": 0}]
+        )  # project 3 is called M2+LRGB and is closed
+        changed = diff(before, snapshot(self.path))
+        (target,) = [cells for (t, _), cells in changed.items() if t == "target"]
+        (project,) = [cells for (t, _), cells in changed.items() if t == "project"]
+        self.assertEqual(project["state"], (None, 1))  # a new, active project
+        self.assertNotEqual(target["projectid"][1], 3)
+
+    def test_deactivate_leaves_a_closed_projects_target_alone(self):
+        before = snapshot(self.path)
+        self.s.apply_sync("P", deactivate=["M2"])  # M2 is only in closed project 3
+        self.assertEqual(diff(before, snapshot(self.path)), {})
+
     def test_update_and_deactivate(self):
         self.s.apply_sync(
             "P",
@@ -298,6 +331,29 @@ class DryrunTests(unittest.TestCase):
 
 
 class NinaTests(unittest.TestCase):
+    def test_a_negative_declination_keeps_its_sign_without_the_flag(self):
+        import json
+        import tempfile
+
+        from nina_scheduler_ui import nina_targets as nt
+
+        coords = {
+            "RAHours": 1,
+            "RAMinutes": 0,
+            "RASeconds": 0,
+            "DecDegrees": -18,
+            "DecMinutes": 30,
+            "DecSeconds": 0,
+        }
+        path = os.path.join(tempfile.mkdtemp(), "t.json")
+        for flagged, expected in (
+            (coords, -18.5),
+            ({**coords, "NegativeDec": True}, -18.5),
+        ):
+            target = {"Target": {"TargetName": "T", "InputCoordinates": flagged}}
+            Path(path).write_text(json.dumps(target))
+            self.assertEqual(nt.parse_target(path)["dec"], expected)
+
     def test_discover_and_parse(self):
         import json
         import tempfile
