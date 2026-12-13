@@ -32,16 +32,16 @@ graph LR
 | Action | Writes |
 |---|---|
 | Change a desired count | Updates `exposureplan.desired`; inserts a plan (`exposure = -1`, nothing acquired or accepted) when the filter has none. |
-| Untick / tick Active | `target.active` 0 / 1. The project is not touched. |
+| Untick / tick Active | `target.active` 0 / 1 for the target in draft and active projects. The project is not touched, and neither is a target of the same name in an inactive or closed project. |
 | Edit a template | Only the changed columns of that `exposuretemplate` row. |
 | New or copied template | One `exposuretemplate` row with a value in every column (the plugin cannot load a null in a numeric column) and a new guid. |
 | Delete a template | The `exposuretemplate` row, the exposure plans that use it, and the override order and filter cadence rows of those plans' targets (they point at plans by position; the plugin clears them the same way). Refused when one of the plans has frames acquired or accepted. |
-| Sync, new target | A `project` (copy of the profile's latest, priority 0, state active, new guid), its six `ruleweight` rows and a `target`. No plans. |
-| Sync, coordinates | The target's RA, Dec and rotation. |
-| Sync, not in NINA | `target.active = 0` for ticked rows. |
+| Sync, new target | A `target`, in the draft or active project of that name if there is one. Otherwise a new `project` (copy of the profile's latest, priority 0, state active, new guid) with its eight `ruleweight` rows; a project of the same name that is inactive or closed is not reused. No plans. |
+| Sync, coordinates | RA, Dec and rotation of every target of that name in the profile, whatever the state of its project. |
+| Sync, not in NINA | `target.active = 0` for ticked rows, in draft and active projects only. |
 | Fill guids | A new guid on every empty one in project, target, exposureplan, exposuretemplate, acquiredimage and profilepreference. |
 
-Rule weights for a new project are (stored times 100): Meridian Window Priority 75, Mosaic Completion 0, Percent Complete 20, Project Priority 100, Setting Soonest 50, Target Switch Penalty 33.
+Rule weights for a new project are (stored times 100): Meridian Window Priority 75, Mosaic Completion 0, Percent Complete 20, Project Priority 100, Setting Soonest 50, Target Switch Penalty 33, Meridian Flip Penalty 0, Smart Exposure Order 0.
 
 Hours are `desired * exposure / 3600`, using the template's default exposure when the plan has `-1`.
 

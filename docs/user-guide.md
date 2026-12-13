@@ -53,9 +53,9 @@ Save writes everything in one transaction and bumps the change counter in the `d
 
 | Change | Ticked by default | What applying does |
 |---|---|---|
-| New target | yes | Creates a project named after the target, with the target, a guid and the rule weights listed in [how it works](how-it-works.md#what-the-app-writes). Mosaic panels share one project, named without the ` Panel n` suffix. The project copies the profile's most recent project (minimum altitude, horizon and so on), with priority 0. |
+| New target | yes | Creates a project named after the target, with the target, a guid and the rule weights listed in [how it works](how-it-works.md#what-the-app-writes). Mosaic panels share one project, named without the ` Panel n` suffix. A project of that name is reused only when it is draft or active; an inactive or closed one is left alone and a new project is created. The project copies the profile's most recent project (minimum altitude, horizon and so on), with priority 0. |
 | Coordinates changed | yes | Updates RA, Dec and rotation. |
-| Not in NINA | no | The target is active in the scheduler but missing from NINA. Tick it to make it inactive. |
+| Not in NINA | no | The target is active in a draft or active project but missing from NINA. Tick it to make it inactive. |
 
 Nothing is ever deleted. Save or discard pending count edits first: applying writes immediately.
 
