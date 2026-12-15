@@ -30,6 +30,10 @@ It expects one project per target, with dither set on the exposure templates.
     cd nina-scheduler-ui
     make install-dev
 
+### With pipx
+
+From a checkout, `make install-pipx` installs the command `nina-scheduler-ui` in its own environment (needs [pipx](https://pipx.pypa.io) and Python 3.14).
+
 ### From Git
 
 No runtime dependencies: Python 3.14 or newer with tkinter (the standard Windows installer includes it; on Debian/Ubuntu `sudo apt install python3-tk`).
