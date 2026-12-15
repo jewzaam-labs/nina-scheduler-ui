@@ -13,6 +13,9 @@ license = {file = "LICENSE"}
 authors = [{name = "thelenorith"}]
 dependencies = []
 
+[project.scripts]
+nina-scheduler-ui = "nina_scheduler_ui.__main__:main"
+
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0",
