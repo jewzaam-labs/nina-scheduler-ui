@@ -128,8 +128,15 @@ class MainWindow:
     def _build_body(self):
         pw = ttk.PanedWindow(self.top, orient="vertical")
         pw.pack(fill="both", expand=True, padx=6)
-        self.tree = ttk.Treeview(pw, show="headings", selectmode="extended")
-        pw.add(self.tree, weight=2)
+        frame = tk.Frame(pw)
+        self.tree = ttk.Treeview(frame, show="headings", selectmode="extended")
+        bar = tk.Scrollbar(  # not ttk: the Windows 11 themed one is a hairline
+            frame, command=self.tree.yview, width=self._s(18)
+        )
+        self.tree.config(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
+        pw.add(frame, weight=2)
         for tag, opt in (
             ("odd", {"background": ODD_BG}),
             ("complete", {"foreground": GREEN}),
