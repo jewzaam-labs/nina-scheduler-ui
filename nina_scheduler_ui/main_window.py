@@ -282,10 +282,14 @@ class MainWindow:
             self.set_status("Nothing copied: select a target and press Ctrl+C.")
             return
         names = [_name_of(i) for i in self.tree.selection()]
-        n = self._model.paste_counts(names, self._clip)
+        n, skipped = self._model.paste_counts(names, self._clip)
         self.form_key = None  # the boxes show the pasted values
         self.refresh()
-        self.set_status(f"Pasted {n} counts onto {len(names)} targets.")
+        msg = f"Pasted {n} counts onto {len(names)} targets."
+        if skipped:
+            who, f = skipped[0]
+            msg += f" Skipped {len(skipped)} (no plan possible), e.g. {f} on {who}."
+        self.set_status(msg)
 
     # ---- detail form -----------------------------------------------------
     def show_detail(self):

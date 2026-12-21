@@ -194,6 +194,27 @@ class MainWindowTests(GuiCase):
         self.assertIn("Pasted", self.m.status.cget("text"))
         self.assertEqual(self.m.fw["L"]["var"].get(), "100")
 
+    def test_paste_keeps_filters_the_source_has_no_plan_for(self):
+        self.open_profile()
+        self.c.model.put("M2", "R", 50)
+        self.select("M1")
+        self.m.copy_counts()
+        self.assertEqual(self.m._clip, {"L": 100})  # M1 has no R plan
+        self.select("M2")
+        self.m.paste_counts()
+        self.assertEqual(self.c.model.cell(self.c.model.row("M2"), "R")[0], 50)
+
+    def test_paste_reports_what_it_skipped(self):
+        self.open_profile()
+        self.select("M1")
+        self.m.copy_counts()
+        self.select("M2")
+        err = ValueError("ambiguous")
+        with mock.patch.object(self.c.model.store, "plan_target", side_effect=err):
+            self.m.paste_counts()
+        self.assertEqual(self.c.model.pending, {})
+        self.assertIn("Skipped", self.m.status.cget("text"))
+
     def test_a_target_without_a_name_does_not_empty_the_list(self):
         con = sqlite3.connect(self.db)
         con.execute(
