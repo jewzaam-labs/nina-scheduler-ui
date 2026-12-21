@@ -117,6 +117,7 @@ Applying switches to the new database at once. If the config file cannot be writ
 |---|---|---|
 | Up / Down | list | Move between targets. |
 | Space | list | Toggle Active. |
+| Ctrl+C / Ctrl+V | list | Copy the desired images per filter of the selected target / paste them onto the selected targets (staged until Save). A filter that cannot get a plan on a target is skipped. |
 | Tab or Enter | list | Enter the first Desired box, text selected. |
 | Tab / Shift-Tab | boxes | Next / previous box; past the ends it returns to the list. |
 | Enter or Esc | box | Back to the list on the same target. Esc does not undo; typed numbers are already staged. |
