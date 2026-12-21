@@ -215,6 +215,9 @@ class MainWindowTests(GuiCase):
         self.assertEqual(self.c.model.pending, {})
         self.assertIn("Skipped", self.m.status.cget("text"))
 
+    def test_the_list_has_a_scrollbar(self):
+        self.assertTrue(self.m.tree.cget("yscrollcommand"))
+
     def test_a_target_without_a_name_does_not_empty_the_list(self):
         con = sqlite3.connect(self.db)
         con.execute(
