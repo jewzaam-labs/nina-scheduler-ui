@@ -182,6 +182,18 @@ class MainWindowTests(GuiCase):
         self.assertEqual(self.m.legend.cget("text"), "")
         self.assertIn("saved 1 changes", self.m.status.cget("text"))
 
+    def test_copy_and_paste_the_desired_counts(self):
+        self.open_profile()
+        self.select("M1")
+        self.assertTrue(self.m.tree.bind("<Control-c>"))  # keys need a visible focus
+        self.assertTrue(self.m.tree.bind("<Control-v>"))
+        self.m.copy_counts()
+        self.select("M2")
+        self.m.paste_counts()
+        self.assertEqual(self.c.model.pending, {"M2": {"counts": {"L": 100}}})
+        self.assertIn("Pasted", self.m.status.cget("text"))
+        self.assertEqual(self.m.fw["L"]["var"].get(), "100")
+
     def test_a_target_without_a_name_does_not_empty_the_list(self):
         con = sqlite3.connect(self.db)
         con.execute(

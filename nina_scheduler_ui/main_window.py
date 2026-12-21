@@ -60,6 +60,7 @@ class MainWindow:
         geometry = (saved or {}).get("geometry", DEFAULT_GEOMETRY)
         self.top.geometry(dpi.scale_geometry(geometry, dpi_scale))
         self.form_key, self.fw, self.busy = None, {}, False
+        self._clip = {}
         self._build_bar()
         self._build_body()
         self.top.protocol("WM_DELETE_WINDOW", controller.close)
@@ -145,6 +146,8 @@ class MainWindow:
     def _bind_tree(self):
         t = self.tree
         t.bind("<space>", lambda e: (self.toggle_active(), "break")[1])
+        t.bind("<Control-c>", lambda e: (self.copy_counts(), "break")[1])
+        t.bind("<Control-v>", lambda e: (self.paste_counts(), "break")[1])
         t.bind("<Button-1>", self.on_click, add="+")
         t.bind("<<TreeviewSelect>>", lambda e: self.show_detail())
         # Tab or Enter from the list enters the first Desired box
@@ -263,6 +266,26 @@ class MainWindow:
     def toggle_active(self):
         self._model.toggle([_name_of(i) for i in self.tree.selection()])
         self.refresh()
+
+    def copy_counts(self):
+        """Ctrl+C: remember the desired images per filter of the selected target."""
+        sel = self.tree.selection()
+        if len(sel) != 1:
+            self.set_status("Select one target to copy its desired images.")
+            return
+        self._clip = self._model.counts(_name_of(sel[0]))
+        self.set_status(f"Copied the desired images of {sel[0]}.")
+
+    def paste_counts(self):
+        """Ctrl+V: set the copied desired images on every selected target."""
+        if not self._clip:
+            self.set_status("Nothing copied: select a target and press Ctrl+C.")
+            return
+        names = [_name_of(i) for i in self.tree.selection()]
+        n = self._model.paste_counts(names, self._clip)
+        self.form_key = None  # the boxes show the pasted values
+        self.refresh()
+        self.set_status(f"Pasted {n} counts onto {len(names)} targets.")
 
     # ---- detail form -----------------------------------------------------
     def show_detail(self):

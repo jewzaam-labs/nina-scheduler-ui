@@ -90,6 +90,24 @@ class TargetModel:
         if not ch:
             self.pending.pop(name)
 
+    def counts(self, name):
+        """{filter: desired count} of a target, staged edits applied."""
+        r = self.row(name)
+        return {f: self.cell(r, f)[0] for f in self.filters}
+
+    def paste_counts(self, names, counts):
+        """Stage these desired counts on the targets. A filter that cannot get a
+        plan on a target is skipped there; returns the number of counts staged."""
+        n = 0
+        for name in names:
+            for f, count in counts.items():
+                try:
+                    self.put(name, f, count)
+                except ValueError:
+                    continue
+                n += 1
+        return n
+
     def is_inactive(self, r):
         return self.pending.get(r["name"], {}).get("hidden", r["hidden"])
 
