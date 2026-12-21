@@ -91,22 +91,29 @@ class TargetModel:
             self.pending.pop(name)
 
     def counts(self, name):
-        """{filter: desired count} of a target, staged edits applied."""
+        """{filter: desired count} of the filters a target has a plan or a staged
+        count for, staged edits applied; filters without one are not copied."""
         r = self.row(name)
-        return {f: self.cell(r, f)[0] for f in self.filters}
+        return {
+            f: self.cell(r, f)[0]
+            for f in self.filters
+            if f in r["cells"] or self.cell(r, f)[0]
+        }
 
     def paste_counts(self, names, counts):
-        """Stage these desired counts on the targets. A filter that cannot get a
-        plan on a target is skipped there; returns the number of counts staged."""
-        n = 0
+        """Stage these desired counts on the targets. Returns (staged, skipped):
+        the number of counts staged and the (target, filter) pairs that could not
+        get a plan."""
+        staged, skipped = 0, []
         for name in names:
             for f, count in counts.items():
                 try:
                     self.put(name, f, count)
                 except ValueError:
+                    skipped.append((name, f))
                     continue
-                n += 1
-        return n
+                staged += 1
+        return staged, skipped
 
     def is_inactive(self, r):
         return self.pending.get(r["name"], {}).get("hidden", r["hidden"])
