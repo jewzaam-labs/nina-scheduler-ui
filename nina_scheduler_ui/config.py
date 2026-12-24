@@ -77,6 +77,9 @@ def _problem(data):
             return f"'{key}' must be {kind.__name__}"
     if not all(isinstance(v, int) for v in data.get("accepted_schema_versions", [])):
         return "'accepted_schema_versions' must hold whole numbers"
+    for pid, v in data.get("profiles", {}).items():
+        if not isinstance(v, dict):
+            return f"profile '{pid}' in 'profiles' must be an object"
     return None
 
 

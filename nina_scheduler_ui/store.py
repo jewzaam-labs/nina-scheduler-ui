@@ -492,7 +492,9 @@ class Store:
                 new.append(t)
             elif _moved(have[k][0], t):
                 h = have[k][0]
-                changed.append({**t, "old": (h["ra"], h["dec"], h["rotation"])})
+                changed.append(
+                    {**t, "old": (h["ra"] or 0, h["dec"] or 0, h["rotation"] or 0)}
+                )
         gone = sorted(
             {
                 r["name"]

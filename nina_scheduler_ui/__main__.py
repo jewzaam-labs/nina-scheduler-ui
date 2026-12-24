@@ -66,7 +66,17 @@ def main(argv=None):
     a = parse_args(argv)
     if a.log_file:
         a.log_file = log.resolve_path(a.log_file)
-    log.setup_logging(debug=a.debug, quiet=a.quiet, log_file=a.log_file)
+    try:
+        log.setup_logging(debug=a.debug, quiet=a.quiet, log_file=a.log_file)
+    except OSError as e:  # unusable --log-file: report it, log to stderr instead
+        log.setup_logging(debug=a.debug, quiet=a.quiet)
+        logger.error("cannot open log file %s: %s", a.log_file, e)
+        from nina_scheduler_ui import controller
+
+        controller.report_error(
+            "Cannot start", f"Cannot open log file {a.log_file}\n\n{e}"
+        )
+        return EXIT_ERROR
     dpi.set_process_dpi_aware()
     from nina_scheduler_ui import controller  # after the arguments are accepted
 
