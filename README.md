@@ -64,8 +64,7 @@ Options:
 | `--scale FACTOR` | display scale, `1.5` = 150 %; default is detected, or set `NINA_SCHEDULER_UI_SCALE` |
 
 
-Locations and per-profile settings live in `%LocalAppData%
-ina-scheduler-ui\config.json` and are edited in the app under File > Settings; see the [user guide](docs/user-guide.md#files).
+Locations and per-profile settings live in `%LocalAppData%\nina-scheduler-ui\config.json` and are edited in the app under File > Settings; see the [user guide](docs/user-guide.md#files).
 
 ## Development
 
