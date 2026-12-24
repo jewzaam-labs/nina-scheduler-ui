@@ -45,8 +45,7 @@ jobs:
             query($owner:String!,$name:String!,$pr:Int!,$endCursor:String){repository(owner:$owner,name:$name){pullRequest(number:$pr){
               reviewThreads(first:100,after:$endCursor){nodes{isResolved comments(first:1){nodes{author{login} body}}} pageInfo{hasNextPage endCursor}}}}}') \
             || { echo "::error::review thread query failed, cannot tell whether findings are open"; exit 1; }
-          open=$(printf '%s
-' "$threads" | jq -s --arg r "$REVIEWER" '[.[].data.repository.pullRequest.reviewThreads.nodes[]
+          open=$(printf '%s\n' "$threads" | jq -s --arg r "$REVIEWER" '[.[].data.repository.pullRequest.reviewThreads.nodes[]
                 | select(.isResolved|not) | .comments.nodes[0] | select(.author.login==$r)
                 | select((.body|test("^#### S[0-9]+:"))|not)] | length') \
             || { echo "::error::review thread answer is not usable"; exit 1; }
