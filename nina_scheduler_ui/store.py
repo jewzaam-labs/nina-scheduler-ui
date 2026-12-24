@@ -478,6 +478,19 @@ class Store:
             have[norm(r["name"])].append(r)
         return have
 
+    @staticmethod
+    def _gone(have, seen):
+        """Names of active, default-state targets NINA no longer lists."""
+        return sorted(
+            {
+                r["name"]
+                for k, rs in have.items()
+                if k not in seen
+                for r in rs
+                if r["active"] and r["state"] in DEFAULT_STATES
+            }
+        )
+
     def sync_plan(self, profile_id, found):
         """Compare NINA's saved targets with the scheduler.
         Returns dict(new, changed, gone)."""
@@ -495,16 +508,7 @@ class Store:
                 changed.append(
                     {**t, "old": (h["ra"] or 0, h["dec"] or 0, h["rotation"] or 0)}
                 )
-        gone = sorted(
-            {
-                r["name"]
-                for k, rs in have.items()
-                if k not in seen
-                for r in rs
-                if r["active"] and r["state"] in DEFAULT_STATES
-            }
-        )
-        return {"new": new, "changed": changed, "gone": gone}
+        return {"new": new, "changed": changed, "gone": self._gone(have, seen)}
 
     def apply_sync(self, profile_id, *, create=(), update=(), deactivate=()):
         """Create targets (one project per target name, created active; mosaic panels
