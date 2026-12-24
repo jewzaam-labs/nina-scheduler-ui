@@ -1,10 +1,10 @@
 # Makefile template for Python projects
 # Replace nina_scheduler_ui with the Python package name (e.g., my_tool)
 
-.PHONY: check help clean format install install-dev install-pipx uninstall run
+.PHONY: check help clean format install install-dev install-pipx uninstall-pipx uninstall run
 
 PACKAGE_NAME ?= nina_scheduler_ui
-PROJECT_NAME ?= $(PACKAGE_NAME)
+PROJECT_NAME ?= nina-scheduler-ui
 
 ifeq ($(OS),Windows_NT)
     VENV_DIR ?= .venv
@@ -52,7 +52,10 @@ install-dev: $(PYTHON)  ## Editable install + dev extras
 	$(PYTHON) -m pip install -e ".[dev]"
 
 install-pipx:  ## Install the app as the command nina-scheduler-ui with pipx (isolated, reinstalls over an older copy)
-	pipx install --force .
+	$(PY_SYS) -m pipx install --force .
+
+uninstall-pipx:  ## Remove the pipx install of the app
+	$(PY_SYS) -m pipx uninstall $(PROJECT_NAME)
 
 uninstall: $(PYTHON)  ## Uninstall from the local venv (mutate per project to compose subsystem uninstalls)
 	$(PYTHON) -m pip uninstall -y $(PACKAGE_NAME)
