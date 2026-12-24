@@ -1,9 +1,12 @@
 """Read NINA profiles and their saved sequencer targets. Stdlib only, read-only."""
 
 import json
+import logging
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 def clean_name(name):
@@ -74,7 +77,8 @@ def profile_header(path):
         )
         name = top["Name"].text if "Name" in top else ""
         return top["Id"].text, name, folder, _wheel_filters(top)
-    except ET.ParseError, KeyError, OSError, StopIteration:
+    except (ET.ParseError, KeyError, OSError, StopIteration) as e:
+        logger.warning("skipping unreadable profile %s: %r", path, e)
         return None
 
 
@@ -95,6 +99,7 @@ def load_folder(folder):
             try:
                 out["targets"].append(parse_target(j))
             except (OSError, ValueError, KeyError, TypeError) as e:
+                logger.warning("unreadable saved target %s: %s", j, e)
                 out["errors"].append(f"{j.name}: {e}")
     return out
 
